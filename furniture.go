@@ -55,3 +55,26 @@ func (s *FurnitureStore) Create(f Furniture) Furniture {
 	s.nextID++
 	return f
 }
+
+func (s *FurnitureStore) Update(id int, f Furniture) (Furniture, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, ok := s.furniture[id]; !ok {
+		return Furniture{}, false
+	}
+	f.ID = id
+	s.furniture[id] = f
+	return f, true
+}
+
+func (s *FurnitureStore) Delete(id int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, ok := s.furniture[id]; !ok {
+		return false
+	}
+	delete(s.furniture, id)
+	return true
+}

@@ -38,3 +38,20 @@ func (s *FurnitureStore) List() []Furniture {
 	sort.Slice(list, func(i, j int) bool { return list[i].ID < list[j].ID })
 	return list
 }
+
+func (s *FurnitureStore) Get(id int) (Furniture, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	f, ok := s.furniture[id]
+	return f, ok
+}
+
+func (s *FurnitureStore) Create(f Furniture) Furniture {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	f.ID = s.nextID
+	s.furniture[f.ID] = f
+	s.nextID++
+	return f
+}

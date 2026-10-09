@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sort"
 	"sync"
 	"time"
 )
@@ -18,4 +19,63 @@ type RequestStorage struct {
 	mu       sync.RWMutex
 	nextID   int
 	requests map[int]Request
+}
+
+func NewRequestStore() *RequestStorage {
+	return &RequestStorage{
+		nextID:   1,
+		requests: make(map[int]Request),
+	}
+}
+
+func (s *RequestStorage) List() []Request {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	list := make([]Request, 0, len(s.requests))
+	for _, r := range s.requests {
+		list = append(list, r)
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].ID < list[j].ID })
+	return list
+}
+
+func (s *RequestStorage) Get(id int) (Request, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	r, ok := s.requests[id]
+	return r, ok
+}
+
+func (s *RequestStorage) Create(r Request) Request {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	r.ID = s.nextID
+	s.requests[r.ID] = r
+	s.nextID++
+	return r
+}
+
+func (s *RequestStorage) Update(id int, r Request) (Request, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, ok := s.requests[id]; !ok {
+		return Request{}, false
+	}
+	r.ID = id
+	s.requests[id] = r
+	return r, true
+}
+
+func (s *RequestStorage) Delete(id int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, ok := s.requests[id]; !ok {
+		return false
+	}
+	delete(s.requests, id)
+	return true
 }

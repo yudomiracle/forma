@@ -9,11 +9,11 @@ type API struct {
 }
 
 type furnitureInput struct {
-	Name      string `json: "name"`
-	Category  string `json: "category"`
-	Price     int    `json: "price"`
-	Remainder int    `json: "remainder"`
-	Status    string `json: "status"`
+	Name      string `json:"name"`
+	Category  string `json:"category"`
+	Price     int    `json:"price"`
+	Remainder int    `json:"remainder"`
+	Status    string `json:"status"`
 }
 
 func (in furnitureInput) valid() string {
@@ -70,4 +70,39 @@ func (a *API) createFurniture(w http.ResponseWriter, r *http.Request) {
 	}
 	created := a.furniture.Create(in.toFurniture())
 	writeJSON(w, http.StatusCreated, created)
+}
+
+// PUT furniture/id
+func (a *API) updateFurniture(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+	var in furnitureInput
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	if msg := in.valid(); msg != "" {
+		writeError(w, http.StatusBadRequest, msg)
+		return
+	}
+	updated, found := a.furniture.Update(id, in.toFurniture())
+	if !found {
+		writeError(w, http.StatusNotFound, "furniture not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+// DELETE furniture/id
+func (a *API) deleteFurniture(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+	if !a.furniture.Delete(id) {
+		writeError(w, http.StatusNotFound, "furniture not found")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

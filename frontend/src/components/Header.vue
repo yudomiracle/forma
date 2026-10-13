@@ -14,9 +14,14 @@ const search = ref('')
       <a href="#contacts">Контакты</a>
     </nav>
 
-    <input v-model="search" type="search" placeholder="Поиск" class="search"/>
+    <div class="search-box">
+      <i class="bi bi-search"></i>
+      <input v-model="search" type="search" placeholder="Поиск" class="search" />
+    </div>
 
+  <div class="header-right">
     <a href="tel:+77270000000" class="phone">
+      <i class="bi bi-telephone"></i>
       +7 727 000 00 00
     </a>
 
@@ -30,6 +35,7 @@ const search = ref('')
     <a href="#contacts" class="request-btn">
       Оставить заявку
     </a>
+  </div>
   </header>
 </template>
 
@@ -61,17 +67,37 @@ const search = ref('')
 
 .navigation a,
 .phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: #333;
-  font-size: 14px;
+  font-size: 17px;
   text-decoration: none;
   white-space: nowrap;
+  padding: 12px 0;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border: 1px solid #e5e5e5;
+  border-radius: 10px;
+}
+
+.search-box i {
+  color: #888;
+  font-size: 16px;
 }
 
 .search {
   width: 200px;
-  padding: 12px;
-  border: 1px solid #e5e5e5;
-  border-radius: 10px;
+  height: 42px;
+  border: none;
+  outline: none;
+  padding: 0;
+  background: transparent;
 }
 
 .language {
@@ -91,4 +117,11 @@ const search = ref('')
   font-size: 14px;
   font-weight: 600;
 }
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 40px;
+}
+
 </style>

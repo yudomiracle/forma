@@ -61,6 +61,11 @@ const menuOpen = ref(false)
 </template>
 
 <style scoped>
+
+smooth-scroll {
+  scroll-behavior: smooth;
+}
+
 .header {
   display: flex;
   align-items: center;

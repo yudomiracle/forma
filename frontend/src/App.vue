@@ -2,7 +2,8 @@
 <script setup lang="ts">
 import Header from './components/Header.vue'
 import Hero from './components/Hero.vue'
-import Categories from './components/Categories.vue'  
+import Categories from './components/Categories.vue'
+import About from './components/About.vue'  
 
 </script>
 
@@ -11,6 +12,7 @@ import Categories from './components/Categories.vue'
   <main>
     <Hero/>
     <Categories/>
+    <About/>
   </main>
 </template>
 <style>
@@ -24,5 +26,9 @@ body {
   min-height: 100vh;
   margin: 0;
   padding: 0;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 </style>

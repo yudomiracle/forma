@@ -43,6 +43,10 @@ const categories: Category[] = [
 
 
 <style scoped>
+
+smooth-scroll {
+  scroll-behavior: smooth;
+}
 .categories {
   padding: 60px 3%;
   background: white;

@@ -176,7 +176,79 @@
   .hero-content {
     padding: 55px 24px;
   }
+/* ===== ТЕЛЕФОН ===== */
 
+@media (max-width: 768px) {
+  .hero {
+    grid-template-columns: 1fr;
+    min-height: 0;
+    padding-top: 0;
+  }
+
+  .hero-content {
+    padding: 55px 15px 52px;
+    align-items: stretch;
+  }
+
+  .hero-label {
+    padding-left: 0;
+    margin-bottom: 14px;
+    font-size: 11px;
+  }
+
+  .hero-content h1 {
+    padding-left: 0;
+    margin-bottom: 16px;
+    font-size: 28px;
+    line-height: 1.08;
+    letter-spacing: -0.7px;
+  }
+
+  .hero-content p {
+    padding-left: 0;
+    max-width: 100%;
+    margin-bottom: 28px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .hero-buttons {
+    padding-left: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .hero-buttons a {
+    width: 100%;
+    height: 37px;
+    box-sizing: border-box;
+    font-size: 12px;
+  }
+
+  .primary-btn {
+    position: relative;
+  }
+
+  .primary-btn i {
+    position: absolute;
+    right: 16px;
+  }
+
+  .hero-image {
+    width: 100%;
+    height: auto;
+    min-height: 0;
+  }
+
+  .hero-image img {
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    object-fit: cover;
+  }
+}
   .hero-content h1 {
     font-size: 36px;
   }

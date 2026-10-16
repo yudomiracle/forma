@@ -7,10 +7,20 @@ import (
 )
 
 func main() {
+	secret, err := loadJWTSecret()
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	api := &API{
 		furniture: NewFurnitureStore(),
 		requests:  NewRequestStore(),
 		admins:    NewAdminStore(),
+		jwtSecret: secret,
+	}
+
+	if err := api.seedAdmin(); err != nil {
+		log.Fatal(err)
 	}
 
 	mux := http.NewServeMux()
@@ -19,6 +29,9 @@ func main() {
 	mux.HandleFunc("GET /furniture/{id}", api.getFurniture)
 	mux.HandleFunc("PUT /furniture/{id}", api.updateFurniture)
 	mux.HandleFunc("DELETE /furniture/{id}", api.deleteFurniture)
+	mux.HandleFunc("POST /requests", api.createRequest)
+	mux.HandleFunc("GET /admin/requests", api.listRequests)
+	mux.HandleFunc("POST /admin/login", api.login)
 
 	srv := &http.Server{
 		Addr:         ":8080",

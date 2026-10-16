@@ -6,6 +6,7 @@ type API struct {
 	furniture *FurnitureStore
 	requests  *RequestStore
 	admins    *AdminStore
+	jwtSecret []byte
 }
 
 type furnitureInput struct {

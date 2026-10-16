@@ -62,6 +62,7 @@ const categories: Category[] = [
 }
 
 .category-card {
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
   position: relative;
   aspect-ratio: 3 / 2;
   border-radius: 12px;
@@ -73,6 +74,11 @@ const categories: Category[] = [
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: transform 0.3s ease;
+}
+
+.category-card:hover img {
+  transform: scale(1.05);
 }
 
 .category-card::after {
@@ -80,6 +86,11 @@ const categories: Category[] = [
   position: absolute;
   inset: 0;
   background: linear-gradient(transparent 40%, rgba(0,0,0,0.65));
+}
+
+.category-card:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
 }
 
 .category-info {

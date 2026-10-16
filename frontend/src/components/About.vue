@@ -43,7 +43,7 @@
     grid-template-columns: 1fr 1fr;
     align-items: center;
     padding: 60px 3%;
-    background: #f9f9f9;
+    background: #ffffff;
     gap: 50px;
 }
 
@@ -58,7 +58,7 @@
 .about-content h2 {
     font-size: 30px;
     line-height: 1.25;
-    margin: 0 0 20  px;
+    margin: 0 0 20px;
     margin-bottom: 20px;
     color: #191919;
 }

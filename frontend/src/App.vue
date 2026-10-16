@@ -4,6 +4,8 @@ import Header from './components/Header.vue'
 import Hero from './components/Hero.vue'
 import Categories from './components/Categories.vue'
 import About from './components/About.vue'  
+import Benefits from './components/Benefits.vue'
+import Products from './components/Products.vue'
 
 </script>
 
@@ -13,6 +15,8 @@ import About from './components/About.vue'
     <Hero/>
     <Categories/>
     <About/>
+    <Benefits/>
+    <Products/>
   </main>
 </template>
 <style>

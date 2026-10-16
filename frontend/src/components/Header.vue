@@ -61,6 +61,7 @@ const menuOpen = ref(false)
 </template>
 
 <style scoped>
+
 .header {
   display: flex;
   align-items: center;

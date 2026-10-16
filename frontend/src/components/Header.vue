@@ -62,10 +62,6 @@ const menuOpen = ref(false)
 
 <style scoped>
 
-smooth-scroll {
-  scroll-behavior: smooth;
-}
-
 .header {
   display: flex;
   align-items: center;

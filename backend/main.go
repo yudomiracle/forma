@@ -24,14 +24,20 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
+
 	mux.HandleFunc("GET /furniture", api.listFurniture)
-	mux.HandleFunc("POST /furniture", api.createFurniture)
 	mux.HandleFunc("GET /furniture/{id}", api.getFurniture)
-	mux.HandleFunc("PUT /furniture/{id}", api.updateFurniture)
-	mux.HandleFunc("DELETE /furniture/{id}", api.deleteFurniture)
 	mux.HandleFunc("POST /requests", api.createRequest)
-	mux.HandleFunc("GET /admin/requests", api.listRequests)
 	mux.HandleFunc("POST /admin/login", api.login)
+
+	mux.HandleFunc("POST /furniture", api.requireAuth(api.createFurniture))
+	mux.HandleFunc("PUT /furniture/{id}", api.requireAuth(api.updateFurniture))
+	mux.HandleFunc("DELETE /furniture/{id}", api.requireAuth(api.deleteFurniture))
+	mux.HandleFunc("GET /admin/requests", api.requireAuth(api.listRequests))
+
+	mux.HandleFunc("GET /admin/requests/{id}", api.requireAuth(api.getRequest))
+	mux.HandleFunc("PATCH /admin/requests/{id}", api.requireAuth(api.updateRequestStatus))
+	mux.HandleFunc("DELETE /admin/requests/{id}", api.requireAuth(api.deleteRequest))
 
 	srv := &http.Server{
 		Addr:         ":8080",

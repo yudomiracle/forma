@@ -25,19 +25,25 @@ func main() {
 
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("GET /furniture", api.listFurniture)
-	mux.HandleFunc("GET /furniture/{id}", api.getFurniture)
-	mux.HandleFunc("POST /requests", api.createRequest)
-	mux.HandleFunc("POST /admin/login", api.login)
+	//публичные
+	mux.HandleFunc("GET /api/products", api.listFurniture)
+	mux.HandleFunc("GET /api/products/{id}", api.getFurniture)
+	mux.HandleFunc("POST /api/orders", api.createRequest)
 
-	mux.HandleFunc("POST /furniture", api.requireAuth(api.createFurniture))
-	mux.HandleFunc("PUT /furniture/{id}", api.requireAuth(api.updateFurniture))
-	mux.HandleFunc("DELETE /furniture/{id}", api.requireAuth(api.deleteFurniture))
-	mux.HandleFunc("GET /admin/requests", api.requireAuth(api.listRequests))
+	//вход и выход админа
+	mux.HandleFunc("POST /api/admin/auth/login", api.login)
+	mux.HandleFunc("POST /api/admin/auth/logout", api.requireAuth(api.logout))
 
-	mux.HandleFunc("GET /admin/requests/{id}", api.requireAuth(api.getRequest))
-	mux.HandleFunc("PATCH /admin/requests/{id}", api.requireAuth(api.updateRequestStatus))
-	mux.HandleFunc("DELETE /admin/requests/{id}", api.requireAuth(api.deleteRequest))
+	//админские товары
+	mux.HandleFunc("GET /api/admin/products", api.requireAuth(api.listFurniture))
+	mux.HandleFunc("POST /api/admin/products", api.requireAuth(api.createFurniture))
+	mux.HandleFunc("PUT /api/admin/products/{id}", api.requireAuth(api.updateFurniture))
+	mux.HandleFunc("DELETE /api/admin/products/{id}", api.requireAuth(api.deleteFurniture))
+
+	//админские заявки
+	mux.HandleFunc("GET /api/admin/orders", api.requireAuth(api.listRequests))
+	mux.HandleFunc("GET /api/admin/orders/{id}", api.requireAuth(api.getRequest))
+	mux.HandleFunc("PATCH /api/admin/orders/{id}", api.requireAuth(api.updateRequestStatus))
 
 	srv := &http.Server{
 		Addr:         ":8080",

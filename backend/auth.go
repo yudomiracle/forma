@@ -23,15 +23,17 @@ func loadJWTSecret() ([]byte, error) {
 }
 
 // createToken выпускает подписанный токен для админа, действует 24 часа.
-func (a *API) createToken(adminID int) (string, error) {
+func (a *API) createToken(adminID int) (string, time.Time, error) {
 	now := time.Now()
+	expires := now.Add(24 * time.Hour)
 	claims := jwt.RegisteredClaims{
 		Subject:   strconv.Itoa(adminID),
 		IssuedAt:  jwt.NewNumericDate(now),
-		ExpiresAt: jwt.NewNumericDate(now.Add(24 * time.Hour)),
+		ExpiresAt: jwt.NewNumericDate(expires),
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString(a.jwtSecret)
+	signed, err := token.SignedString(a.jwtSecret)
+	return signed, expires, err
 }
 
 type loginInput struct {
@@ -63,12 +65,21 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := a.createToken(admin.ID)
+	token, expires, err := a.createToken(admin.ID)
 	if err != nil {
 		log.Printf("create token error: %v", err)
 		writeError(w, http.StatusInternalServerError, "could not create token")
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]string{"token": token})
+	writeJSON(w, http.StatusOK, map[string]string{
+		"token":      token,
+		"expires_at": expires.UTC().Format(time.RFC3339),
+	})
+}
+
+// POST /api/admin/auth/logout
+// Токен хранится у клиента, поэтому сервер просто подтверждает выход.
+func (a *API) logout(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNoContent)
 }

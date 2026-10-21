@@ -172,5 +172,5 @@ const benefits: Benefit[] = [
     min-height: auto;
     padding: 25px;
   }
-}
+}   
 </style>

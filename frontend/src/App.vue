@@ -6,6 +6,8 @@ import Categories from './components/Categories.vue'
 import About from './components/About.vue'  
 import Benefits from './components/Benefits.vue'
 import Products from './components/Products.vue'
+import Partners from './components/Partners.vue'
+import Contacts from './components/Contacts.vue' 
 
 </script>
 
@@ -17,6 +19,8 @@ import Products from './components/Products.vue'
     <About/>
     <Benefits/>
     <Products/>
+    <Partners/>
+    <Contacts/>  
   </main>
 </template>
 <style>

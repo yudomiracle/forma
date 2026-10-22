@@ -1,80 +1,81 @@
 package main
 
 import (
-	"sort"
-	"sync"
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Admin struct {
-	ID           int    `json:"id"`
-	Name         string `json:"name"`
-	Surname      string `json:"surname"`
-	PhoneNumber  string `json:"phone"`
-	Email        string `json:"email"`
-	PasswordHash string `json:"-"`
+	ID           string    `json:"id"`
+	Email        string    `json:"email"`
+	PasswordHash string    `json:"-"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
+// AdminStore работает с таблицей admin_users в PostgreSQL.
 type AdminStore struct {
-	mu     sync.RWMutex
-	nextID int
-	admins map[int]Admin
+	db *pgxpool.Pool
 }
 
-func NewAdminStore() *AdminStore {
-	return &AdminStore{
-		nextID: 1,
-		admins: make(map[int]Admin),
+func NewAdminStore(db *pgxpool.Pool) *AdminStore {
+	return &AdminStore{db: db}
+}
+
+// GetByEmail ищет админа по почте (регистр букв не важен).
+// Возвращает: админ, найден ли он, ошибка базы.
+func (s *AdminStore) GetByEmail(ctx context.Context, email string) (Admin, bool, error) {
+	var a Admin
+	err := s.db.QueryRow(ctx,
+		`SELECT id::text, email, password_hash, created_at
+		   FROM admin_users
+		  WHERE lower(email) = lower($1)`,
+		email,
+	).Scan(&a.ID, &a.Email, &a.PasswordHash, &a.CreatedAt)
+
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Admin{}, false, nil
 	}
-}
-
-func (s *AdminStore) List() []Admin {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	list := make([]Admin, 0, len(s.admins))
-	for _, a := range s.admins {
-		list = append(list, a)
+	if err != nil {
+		return Admin{}, false, err
 	}
-	sort.Slice(list, func(i, j int) bool { return list[i].ID < list[j].ID })
-	return list
+	return a, true, nil
 }
 
-func (s *AdminStore) Get(id int) (Admin, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	a, ok := s.admins[id]
-	return a, ok
-}
+// Exists проверяет, есть ли админ с таким id.
+func (s *AdminStore) Exists(ctx context.Context, id string) (bool, error) {
+	var exists bool
+	err := s.db.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM admin_users WHERE id = $1::uuid)`,
+		id,
+	).Scan(&exists)
 
-func (s *AdminStore) Create(a Admin) Admin {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	a.ID = s.nextID
-	s.admins[a.ID] = a
-	s.nextID++
-	return a
-}
-
-func (s *AdminStore) Update(id int, a Admin) (Admin, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if _, ok := s.admins[id]; !ok {
-		return Admin{}, false
+	if err != nil {
+		// id не похож на UUID (например, токен со старым числовым номером)
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "22P02" {
+			return false, nil
+		}
+		return false, err
 	}
-	a.ID = id
-	s.admins[id] = a
-	return a, true
+	return exists, nil
 }
 
-func (s *AdminStore) Delete(id int) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if _, ok := s.admins[id]; !ok {
-		return false
+// EnsureAdmin создает админа, только если такой почты еще нет.
+// Возвращает true, если админ был создан.
+func (s *AdminStore) EnsureAdmin(ctx context.Context, email, passwordHash string) (bool, error) {
+	tag, err := s.db.Exec(ctx,
+		`INSERT INTO admin_users (email, password_hash)
+		 VALUES ($1, $2)
+		 ON CONFLICT (email) DO NOTHING`,
+		email, passwordHash,
+	)
+	if err != nil {
+		return false, err
 	}
-	delete(s.admins, id)
-	return true
+	return tag.RowsAffected() == 1, nil
 }

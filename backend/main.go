@@ -30,7 +30,7 @@ func main() {
 	api := &API{
 		furniture: NewFurnitureStore(),
 		requests:  NewRequestStore(),
-		admins:    NewAdminStore(),
+		admins:    NewAdminStore(pool),
 		jwtSecret: secret,
 	}
 

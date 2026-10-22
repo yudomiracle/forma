@@ -1,30 +1,21 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"log"
 	"os"
 	"strings"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 )
 
-// finding admin by email
-func (s *AdminStore) GetByEmail(email string) (Admin, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	for _, a := range s.admins {
-		if strings.EqualFold(a.Email, email) {
-			return a, true
-		}
-	}
-	return Admin{}, false
-}
-
-// creating first admin
+// seedAdmin создает первого админа при запуске сервера, если его еще нет.
+// Почта и пароль берутся из переменных окружения, а не из кода,
+// поэтому пароль нигде не хранится в открытом виде.
 func (a *API) seedAdmin() error {
-	email := strings.TrimSpace(os.Getenv("ADMIN_EMAIL"))
+	email := strings.ToLower(strings.TrimSpace(os.Getenv("ADMIN_EMAIL")))
 	password := os.Getenv("ADMIN_PASSWORD")
 
 	if email == "" || password == "" {
@@ -39,11 +30,17 @@ func (a *API) seedAdmin() error {
 		return err
 	}
 
-	a.admins.Create(Admin{
-		Name:         "Admin",
-		Email:        email,
-		PasswordHash: string(hash),
-	})
-	log.Printf("admin created: %s", email)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	created, err := a.admins.EnsureAdmin(ctx, email, string(hash))
+	if err != nil {
+		return err
+	}
+	if created {
+		log.Printf("admin created: %s", email)
+	} else {
+		log.Printf("admin already exists: %s", email)
+	}
 	return nil
 }

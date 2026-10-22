@@ -1,13 +1,15 @@
 package main
 
 import (
+	"log"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
+// requireAuth оборачивает обработчик: пропускает запрос дальше,
+// только если в заголовке Authorization есть действительный токен админа.
 func (a *API) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// 1. Достаем токен из заголовка: "Authorization: Bearer <токен>"
@@ -32,12 +34,13 @@ func (a *API) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 		}
 
 		// 3. Проверяем, что такой админ всё ещё существует
-		id, err := strconv.Atoi(claims.Subject)
+		exists, err := a.admins.Exists(r.Context(), claims.Subject)
 		if err != nil {
-			writeError(w, http.StatusUnauthorized, "invalid token")
+			log.Printf("check admin error: %v", err)
+			writeError(w, http.StatusInternalServerError, "internal error")
 			return
 		}
-		if _, ok := a.admins.Get(id); !ok {
+		if !exists {
 			writeError(w, http.StatusUnauthorized, "invalid token")
 			return
 		}

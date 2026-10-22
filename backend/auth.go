@@ -5,7 +5,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -23,11 +22,11 @@ func loadJWTSecret() ([]byte, error) {
 }
 
 // createToken выпускает подписанный токен для админа, действует 24 часа.
-func (a *API) createToken(adminID int) (string, time.Time, error) {
+func (a *API) createToken(adminID string) (string, time.Time, error) {
 	now := time.Now()
 	expires := now.Add(24 * time.Hour)
 	claims := jwt.RegisteredClaims{
-		Subject:   strconv.Itoa(adminID),
+		Subject:   adminID,
 		IssuedAt:  jwt.NewNumericDate(now),
 		ExpiresAt: jwt.NewNumericDate(expires),
 	}
@@ -53,13 +52,18 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 	// чтобы нельзя было узнать, какие почты зарегистрированы.
 	const badCreds = "invalid email or password"
 
-	admin, found := a.admins.GetByEmail(in.Email)
+	admin, found, err := a.admins.GetByEmail(r.Context(), in.Email)
+	if err != nil {
+		log.Printf("get admin error: %v", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
 	if !found {
 		writeError(w, http.StatusUnauthorized, badCreds)
 		return
 	}
 
-	err := bcrypt.CompareHashAndPassword([]byte(admin.PasswordHash), []byte(in.Password))
+	err = bcrypt.CompareHashAndPassword([]byte(admin.PasswordHash), []byte(in.Password))
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, badCreds)
 		return

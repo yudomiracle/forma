@@ -6,13 +6,13 @@
                 <h2>Свяжитесь с нами</h2>
 
                 <div class="contacts-item">
-                    <div class="contact-icon">
+                    <div class="contacts-icon">
                         <i class="bi bi-geo-alt"></i>
                     </div>
                     <span>г. Астана, ул. Динмухамеда Конаева, 10</span>
                 </div>
 
-                <div class="contact-item">
+                <div class="contacts-item">
                     <div class="contacts-icon">
                         <i class="bi bi-telephone"></i>
                     </div>
@@ -87,7 +87,7 @@
   margin: 0 0 40px;
 }
 
-.contact-item {
+.contacts-item {
   display: flex;
   align-items: center;
   gap: 18px;
@@ -96,7 +96,7 @@
   color: #444;
 }
 
-.contact-icon {
+.contacts-icon {
   width: 42px;
   height: 42px;
   border-radius: 50%;
@@ -109,13 +109,13 @@
   font-size: 19px;
 }
 
-.contact-item a {
+.contacts-item a {
   color: inherit;
   text-decoration: none;
   transition: color 0.3s ease;
 }
 
-.contact-item a:hover {
+.contacts-item a:hover {
   color: #3158d8;
 }
 
@@ -146,7 +146,7 @@
   transform: translateY(-3px);
 }
 
-.contact-button {
+.contacts-button {
   display: inline-flex;
   align-items: center;
   gap: 15px;
@@ -161,7 +161,7 @@
   transition: background 0.3s ease, transform 0.3s ease;
 }
 
-.contact-button:hover {
+.contacts-button:hover {
   background: #2445b5;
   transform: translateY(-3px);
 }

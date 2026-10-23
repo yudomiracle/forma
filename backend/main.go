@@ -28,7 +28,7 @@ func main() {
 	log.Println("database connected")
 
 	api := &API{
-		furniture: NewFurnitureStore(),
+		products:  NewProductStore(pool),
 		requests:  NewRequestStore(),
 		admins:    NewAdminStore(pool),
 		jwtSecret: secret,
@@ -41,8 +41,8 @@ func main() {
 	mux := http.NewServeMux()
 
 	// ---- публичные ----
-	mux.HandleFunc("GET /api/products", api.listFurniture)
-	mux.HandleFunc("GET /api/products/{id}", api.getFurniture)
+	mux.HandleFunc("GET /api/products", api.listProducts)
+	mux.HandleFunc("GET /api/products/{id}", api.getProduct)
 	mux.HandleFunc("POST /api/orders", api.createRequest)
 
 	// ---- вход и выход админа ----
@@ -50,10 +50,10 @@ func main() {
 	mux.HandleFunc("POST /api/admin/auth/logout", api.requireAuth(api.logout))
 
 	// ---- админские: товары ----
-	mux.HandleFunc("GET /api/admin/products", api.requireAuth(api.listFurniture))
-	mux.HandleFunc("POST /api/admin/products", api.requireAuth(api.createFurniture))
-	mux.HandleFunc("PUT /api/admin/products/{id}", api.requireAuth(api.updateFurniture))
-	mux.HandleFunc("DELETE /api/admin/products/{id}", api.requireAuth(api.deleteFurniture))
+	mux.HandleFunc("GET /api/admin/products", api.requireAuth(api.adminListProducts))
+	mux.HandleFunc("POST /api/admin/products", api.requireAuth(api.adminCreateProduct))
+	mux.HandleFunc("PUT /api/admin/products/{id}", api.requireAuth(api.adminUpdateProduct))
+	mux.HandleFunc("DELETE /api/admin/products/{id}", api.requireAuth(api.adminDeleteProduct))
 
 	// ---- админские: заявки ----
 	mux.HandleFunc("GET /api/admin/orders", api.requireAuth(api.listRequests))
@@ -62,7 +62,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:         ":8080",
-		Handler:      logging(mux),
+		Handler:      logging(cors(loadCORSOrigins(), mux)),
 		ReadTimeout:  5 * time.Second,
 		WriteTimeout: 10 * time.Second,
 		IdleTimeout:  60 * time.Second,

@@ -29,7 +29,7 @@ func main() {
 
 	api := &API{
 		products:  NewProductStore(pool),
-		requests:  NewRequestStore(),
+		orders:    NewOrderStore(pool),
 		admins:    NewAdminStore(pool),
 		jwtSecret: secret,
 	}
@@ -43,7 +43,7 @@ func main() {
 	// ---- публичные ----
 	mux.HandleFunc("GET /api/products", api.listProducts)
 	mux.HandleFunc("GET /api/products/{id}", api.getProduct)
-	mux.HandleFunc("POST /api/orders", api.createRequest)
+	mux.HandleFunc("POST /api/orders", api.createOrder)
 
 	// ---- вход и выход админа ----
 	mux.HandleFunc("POST /api/admin/auth/login", api.login)
@@ -56,9 +56,9 @@ func main() {
 	mux.HandleFunc("DELETE /api/admin/products/{id}", api.requireAuth(api.adminDeleteProduct))
 
 	// ---- админские: заявки ----
-	mux.HandleFunc("GET /api/admin/orders", api.requireAuth(api.listRequests))
-	mux.HandleFunc("GET /api/admin/orders/{id}", api.requireAuth(api.getRequest))
-	mux.HandleFunc("PATCH /api/admin/orders/{id}", api.requireAuth(api.updateRequestStatus))
+	mux.HandleFunc("GET /api/admin/orders", api.requireAuth(api.adminListOrders))
+	mux.HandleFunc("GET /api/admin/orders/{id}", api.requireAuth(api.adminGetOrder))
+	mux.HandleFunc("PATCH /api/admin/orders/{id}", api.requireAuth(api.adminUpdateOrderStatus))
 
 	srv := &http.Server{
 		Addr:         ":8080",

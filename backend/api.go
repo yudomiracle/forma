@@ -4,7 +4,7 @@ package main
 // Обработчики это методы API, поэтому у каждого есть доступ к данным.
 type API struct {
 	products  *ProductStore
-	requests  *RequestStore
+	orders    *OrderStore
 	admins    *AdminStore
 	jwtSecret []byte
 }

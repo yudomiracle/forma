@@ -1,5 +1,5 @@
 <template>
-  <section id="products" class="products">
+  <section id="our-products" class="products">
     <div class="products-container">
       <h2>Наши товары</h2>
 

@@ -1,87 +1,279 @@
+
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onMounted, onUnmounted, watch, inject } from 'vue'
+
+const openRequest = inject<() => void>('openRequest')
 const search = ref('')
 const menuOpen = ref(false)
+const headerVisible = ref(true)
 
+let lastScrollY = 0
+let pointerNearTop = false
+
+function handleScroll() {
+  const currentY = window.scrollY
+  const difference = currentY - lastScrollY
+
+  if (currentY <= 60) {
+    headerVisible.value = true
+  } else if (menuOpen.value || pointerNearTop) {
+    headerVisible.value = true
+  } else if (difference > 3) {
+    headerVisible.value = false
+  } else if (difference < -3) {
+    headerVisible.value = true
+  }
+
+  lastScrollY = currentY
+}
+
+function handleMouseMove(event: MouseEvent) {
+  // Верхняя зона экрана раскрывает хедер
+  if (event.clientY <= 25) {
+    pointerNearTop = true
+    headerVisible.value = true
+  } else if (event.clientY > 120) {
+    pointerNearTop = false
+  }
+}
+
+function handleWindowLeave() {
+  pointerNearTop = false
+}
+
+function closeMenu() {
+  menuOpen.value = false
+}
+
+function toggleMenu() {
+  menuOpen.value = !menuOpen.value
+  headerVisible.value = true
+}
+
+function handleKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    closeMenu()
+  }
+}
+
+watch(menuOpen, (isOpen) => {
+  if (isOpen) {
+    headerVisible.value = true
+  }
+})
+
+onMounted(() => {
+  lastScrollY = window.scrollY
+
+  window.addEventListener('scroll', handleScroll, { passive: true })
+  window.addEventListener('mousemove', handleMouseMove, { passive: true })
+  window.addEventListener('keydown', handleKeydown)
+  document.addEventListener('mouseleave', handleWindowLeave)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('scroll', handleScroll)
+  window.removeEventListener('mousemove', handleMouseMove)
+  window.removeEventListener('keydown', handleKeydown)
+  document.removeEventListener('mouseleave', handleWindowLeave)
+})
 </script>
 
 <template>
-  <header class="header">
-    <a href="#" class="logo">forma<span>.</span></a>
+  <div class="header-space" aria-hidden="true"></div>
 
+  <div
+    class="header-trigger"
+    aria-hidden="true"
+    @mouseenter="headerVisible = true"
+  ></div>
+
+  <header
+    class="header"
+    :class="{ 'header-hidden': !headerVisible && !menuOpen }"
+  >
+    <!-- Логотип -->
+    <a href="#" class="logo" @click="closeMenu">
+      <span class="logo-icon">
+        <i class="bi bi-box"></i>
+      </span>
+
+      <span class="logo-text">
+        forma<span class="logo-dot">.</span>
+      </span>
+    </a>
+
+    <!-- Десктопная навигация -->
     <nav class="navigation">
       <a href="#about">О компании</a>
-      <a href="#products">Товары</a>
+      <a href="#our-products">Товары</a>
       <a href="#partners">Партнёры</a>
       <a href="#contacts">Контакты</a>
     </nav>
 
+    <!-- Поиск -->
     <div class="search-box">
       <i class="bi bi-search"></i>
-      <input v-model="search" type="search" placeholder="Поиск" class="search" />
+
+      <input
+        v-model="search"
+        type="search"
+        placeholder="Поиск"
+        class="search"
+        aria-label="Поиск товаров"
+      />
     </div>
 
-  <div class="header-right">
-    <a href="tel:+77270000000" class="phone">
-      <i class="bi bi-telephone"></i>
-      +7 727 000 00 00
-    </a>
+    <!-- Правая часть -->
+    <div class="header-right">
+      <a href="tel:+77270000000" class="phone">
+        <i class="bi bi-telephone"></i>
+        +7 727 000 00 00
+      </a>
 
-    <select class="language" aria-label="Язык">
-      <option>RU</option>
-      <option>KZ</option>
-      <option>EN</option>
-      <option>CN</option>
-    </select>
+      <select class="language" aria-label="Язык">
+        <option>RU</option>
+        <option>KZ</option>
+        <option>EN</option>
+        <option>CN</option>
+      </select>
 
-    <a href="#contacts" class="request-btn">
-      Оставить заявку
-    </a>
-  </div>
+      <button
+        type="button"
+        class="request-btn"
+        @click="openRequest?.()">
+          Оставить заявку
+      </button>
+    </div>
 
-<button
-  class="menu-toggle"
-  type="button"
-  :aria-expanded="menuOpen"
-  aria-label="Открыть или закрыть меню"
-  @click="menuOpen = !menuOpen"
->
-  <i :class="menuOpen ? 'bi bi-x-lg' : 'bi bi-list'"></i>
-</button>
+    <!-- Анимированный гамбургер -->
+    <button
+      class="menu-toggle"
+      :class="{ active: menuOpen }"
+      type="button"
+      :aria-expanded="menuOpen"
+      :aria-label="menuOpen ? 'Закрыть меню' : 'Открыть меню'"
+      aria-controls="mobile-navigation"
+      @click="toggleMenu"
+    >
+      <span></span>
+      <span></span>
+      <span></span>
+    </button>
 
-<nav v-if="menuOpen" class="mobile-menu">
-  <a href="#about" @click="menuOpen = false">О компании</a>
-  <a href="#products" @click="menuOpen = false">Товары</a>
-  <a href="#partners" @click="menuOpen = false">Партнёры</a>
-  <a href="#contacts" @click="menuOpen = false">Контакты</a>
-  <a href="#contacts" @click="menuOpen = false">Оставить заявку</a>
-</nav>
+    <!-- Мобильная навигация -->
+    <Transition name="mobile-slide">
+      <nav
+        v-if="menuOpen"
+        id="mobile-navigation"
+        class="mobile-menu"
+      >
+        <a href="#about" @click="closeMenu">О компании</a>
+        <a href="#our-products" @click="closeMenu">Товары</a>
+        <a href="#partners" @click="closeMenu">Партнёры</a>
+        <a href="#contacts" @click="closeMenu">Контакты</a>
 
+        <a
+          href="#contacts"
+          class="mobile-request"
+          @click="closeMenu"
+        >
+          Оставить заявку
+          <i class="bi bi-arrow-up-right"></i>
+        </a>
+      </nav>
+    </Transition>
   </header>
 </template>
 
 <style scoped>
+/* Место под фиксированный хедер */
+.header-space {
+  height: 70px;
+}
 
+/* Невидимая зона появления */
+.header-trigger {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 12px;
+  z-index: 999;
+}
+
+/* Основной хедер */
 .header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 15px 3.3%;
-  background: #fff;
+
+  min-height: 70px;
+  padding: 10px 3.3%;
+  box-sizing: border-box;
+
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.025);
+
+  transform: translateY(0);
+  transition:
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.3s ease;
 }
 
+/* Скрытое состояние */
+.header-hidden {
+  transform: translateY(-110%);
+  pointer-events: none;
+}
+
+/* Логотип */
 .logo {
-  font-size: 25px;
-  font-weight: 800;
-  color: #191919;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
   text-decoration: none;
+  flex-shrink: 0;
 }
 
-.logo span {
-  color: #345bd6;
+.logo-icon {
+  width: 42px;
+  height: 42px;
+  background: #3158d8;
+  border-radius: 12px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  color: white;
+  font-size: 25px;
 }
 
+.logo-text {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  color: #191919;
+  line-height: 1;
+}
+
+.logo-dot {
+  color: #3158d8;
+}
+
+/* Навигация */
 .navigation {
   display: flex;
   gap: 32px;
@@ -92,20 +284,35 @@ const menuOpen = ref(false)
   display: inline-flex;
   align-items: center;
   gap: 8px;
+
   color: #333;
   font-size: 17px;
   text-decoration: none;
   white-space: nowrap;
   padding: 12px 0;
+
+  transition: color 0.25s ease;
 }
 
+.navigation a:hover,
+.phone:hover {
+  color: #3158d8;
+}
+
+/* Поиск */
 .search-box {
   display: flex;
   align-items: center;
   gap: 10px;
+
   padding: 0 12px;
   border: 1px solid #e5e5e5;
   border-radius: 10px;
+  transition: border-color 0.25s ease;
+}
+
+.search-box:focus-within {
+  border-color: #3158d8;
 }
 
 .search-box i {
@@ -122,52 +329,114 @@ const menuOpen = ref(false)
   background: transparent;
 }
 
-.language {
-  padding: 12px;
-  border: 1px solid #e5e5e5;
-  border-radius: 12px;
-  background: white;
-}
-
-.request-btn {
-  padding: 13px 20px;
-  border-radius: 12px;
-  background: #345bd6;
-  color: white;
-  text-decoration: none;
-  white-space: nowrap;
-  font-size: 14px;
-  font-weight: 600;
-}
-
+/* Правая часть */
 .header-right {
   display: flex;
   align-items: center;
   gap: 40px;
 }
 
-/* По умолчанию мобильные элементы скрыты */
-.menu-toggle,
+.language {
+  padding: 12px;
+  border: 1px solid #e5e5e5;
+  border-radius: 12px;
+  background: white;
+  cursor: pointer;
+}
+
+.request-btn {
+  padding: 13px 20px;
+  border-radius: 12px;
+
+  background: #345bd6;
+  color: white;
+  text-decoration: none;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+
+  transition:
+    background 0.25s ease,
+    transform 0.25s ease;
+}
+
+.request-btn:hover {
+  background: #2448bc;
+  transform: translateY(-2px);
+}
+
+/* Гамбургер */
+.menu-toggle {
+  display: none;
+  width: 42px;
+  height: 42px;
+  padding: 9px;
+
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 2;
+}
+
+.menu-toggle span {
+  display: block;
+  width: 24px;
+  height: 2px;
+  margin: 5px auto;
+
+  background: #191919;
+  border-radius: 3px;
+
+  transition:
+    transform 0.35s ease,
+    opacity 0.25s ease;
+}
+
+.menu-toggle.active span:nth-child(1) {
+  transform: translateY(7px) rotate(45deg);
+}
+
+.menu-toggle.active span:nth-child(2) {
+  opacity: 0;
+  transform: scaleX(0);
+}
+
+.menu-toggle.active span:nth-child(3) {
+  transform: translateY(-7px) rotate(-45deg);
+}
+
+/* Мобильное меню */
 .mobile-menu {
   display: none;
 }
 
-/* ===== МОБИЛЬНАЯ ВЕРСИЯ ===== */
-@media (max-width: 768px) {
+/* Анимация появления меню */
+.mobile-slide-enter-active,
+.mobile-slide-leave-active {
+  transition:
+    opacity 0.3s ease,
+    transform 0.35s ease;
+}
+
+.mobile-slide-enter-from,
+.mobile-slide-leave-to {
+  opacity: 0;
+  transform: translateY(-18px);
+}
+
+/* Планшеты */
+@media (max-width: 1100px) {
+  .header-space {
+    height: 64px;
+  }
+
   .header {
-    position: relative;
-    padding: 8px 15px;
-    gap: 12px;
-    min-height: 44px;
-    box-sizing: border-box;
+  min-height: 64px;
+  padding: 10px 20px;
   }
 
-  .logo {
-    font-size: 20px;
-    margin-right: auto;
-  }
-
-  /* Скрываем элементы десктопа */
   .navigation,
   .search-box,
   .phone,
@@ -176,52 +445,82 @@ const menuOpen = ref(false)
   }
 
   .header-right {
-    gap: 0;
+    margin-left: auto;
+    gap: 12px;
   }
 
-  .language {
-    padding: 8px 12px;
-    font-size: 12px;
-    border-radius: 12px;
-  }
-
-  /* Кнопка гамбургера */
   .menu-toggle {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
-    padding: 0;
-    border: none;
-    background: transparent;
-    color: #191919;
-    font-size: 23px;
-    cursor: pointer;
+    display: block;
   }
 
-  /* Выпадающее меню */
   .mobile-menu {
     display: flex;
     flex-direction: column;
-    gap: 0;
+
     position: absolute;
     top: 100%;
     left: 0;
     right: 0;
-    padding: 12px 15px;
-    background: white;
-    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.08);
+
+    padding: 12px 20px 20px;
+    background: rgba(255, 255, 255, 0.98);
+
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.08);
     z-index: 100;
   }
 
   .mobile-menu a {
-    padding: 13px 0;
+    padding: 14px 0;
     color: #191919;
     font-size: 15px;
     text-decoration: none;
     border-bottom: 1px solid #eeeeee;
   }
+
+  .mobile-menu a:hover {
+    color: #3158d8;
+  }
+
+  .mobile-menu .mobile-request {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: #3158d8;
+    font-weight: 600;
+    border-bottom: none;
+  }
 }
 
+/* Телефоны */
+@media (max-width: 600px) {
+  .header {
+    padding: 8px 15px;
+  }
+
+  .logo-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 21px;
+    border-radius: 10px;
+  }
+
+  .logo-text {
+    font-size: 25px;
+  }
+
+  .language {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+}
+
+/* Для пользователей с отключёнными анимациями */
+@media (prefers-reduced-motion: reduce) {
+  .header,
+  .menu-toggle span,
+  .mobile-slide-enter-active,
+  .mobile-slide-leave-active {
+    transition: none;
+  }
+}
 </style>

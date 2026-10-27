@@ -1,0 +1,194 @@
+
+<template>
+  <footer class="footer">
+    <div class="footer-container">
+      <div class="footer-grid">
+
+        <!-- Логотип и описание -->
+        <div class="footer-brand">
+          <a href="#" class="footer-logo">
+            <span class="logo-icon">
+              <i class="bi bi-box"></i>
+            </span>
+            <span>forma.</span>
+          </a>
+
+          <p>
+            Современная офисная мебель для
+            корпоративных пространств Казахстана.
+          </p>
+
+          <div class="footer-socials">
+            <a href="#" aria-label="Instagram">
+              <i class="bi bi-instagram"></i>
+            </a>
+            <a href="#" aria-label="Telegram">
+              <i class="bi bi-telegram"></i>
+            </a>
+          </div>
+        </div>
+
+        <!-- Навигация -->
+        <div class="footer-column">
+          <h3>НАВИГАЦИЯ</h3>
+          <a href="#about">О компании</a>
+          <a href="#products">Товары</a>
+          <a href="#partners">Партнёры</a>
+          <a href="#contacts">Контакты</a>
+        </div>
+
+        <!-- Контакты -->
+        <div class="footer-column">
+          <h3>КОНТАКТЫ</h3>
+          <p>г. Астана, ул. Конаева, 10</p>
+          <a href="tel:+77270000000">+7 727 000 00 00</a>
+          <a href="mailto:info@forma.kz">info@forma.kz</a>
+          <p>Пн–Пт: 09:00–18:00, Сб: 10:00–16:00</p>
+        </div>
+
+        <!-- Legal -->
+        <div class="footer-column">
+          <h3>LEGAL</h3>
+          <a href="/privacy">Политика конфиденциальности</a>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <p>© 2026 Forma. Все права защищены.</p>
+      </div>
+    </div>
+  </footer>
+</template>
+
+<style scoped>
+.footer {
+  background: #1b1b1b;
+  color: #a5a5a5;
+  padding: 65px 3% 30px;
+}
+
+.footer-container {
+  max-width: 1500px;
+  margin: 0 auto;
+}
+
+.footer-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 45px;
+  padding-bottom: 55px;
+}
+
+.footer-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #fff;
+  text-decoration: none;
+  font-size: 25px;
+  font-weight: 700;
+}
+
+.logo-icon {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: #303030;
+  font-size: 20px;
+}
+
+.footer-brand p {
+  font-size: 14px;
+  line-height: 1.8;
+  max-width: 260px;
+  margin: 20px 0;
+}
+
+.footer-socials {
+  display: flex;
+  gap: 10px;
+}
+
+.footer-socials a {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #303030;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #aaa;
+  text-decoration: none;
+  transition: all 0.3s ease;
+}
+
+.footer-socials a:hover {
+  background: #3158d8;
+  color: white;
+  transform: translateY(-3px);
+}
+
+.footer-column {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 15px;
+}
+
+.footer-column h3 {
+  font-size: 12px;
+  font-weight: 600;
+  color: #777;
+  margin: 5px 0 8px;
+}
+
+.footer-column a,
+.footer-column p {
+  font-size: 14px;
+  color: #aaa;
+  text-decoration: none;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.footer-column a {
+  transition: color 0.3s ease;
+}
+
+.footer-column a:hover {
+  color: white;
+}
+
+.footer-bottom {
+  border-top: 1px solid #333;
+  padding-top: 25px;
+}
+
+.footer-bottom p {
+  font-size: 13px;
+  color: #777;
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .footer-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 40px;
+  }
+}
+
+@media (max-width: 550px) {
+  .footer {
+    padding: 50px 20px 25px;
+  }
+
+  .footer-grid {
+    grid-template-columns: 1fr;
+    gap: 35px;
+    padding-bottom: 40px;
+  }
+}
+</style>

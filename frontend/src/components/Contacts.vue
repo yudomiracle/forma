@@ -52,15 +52,13 @@
                     <i class="bi bi-arrow-right"></i>
                 </button>
             </div>
-
             <div class="contacts-map">
-                <div class="map-placeholder">
-                    <i class="bi bi-geo-alt-fill"></i>
-                    <p>Карта расположения FORMA</p>
-                    <span>Здесь карта 2GIS</span>
-                </div>
+              <iframe
+                src="/map.html"
+                title="Интерактивная карта 2ГИС"
+                loading="lazy"
+              ></iframe>
             </div>
-
         </div>
     </section>
 </template>
@@ -168,32 +166,18 @@
 
 .contacts-map {
   width: 100%;
-}
-
-.map-placeholder {
+  min-width: 0;
   height: 450px;
-  background: #eef0ed;
-  border-radius: 16px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  color: #777;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid #e8eaf0;
 }
 
-.map-placeholder i {
-  font-size: 45px;
-  color: #3158d8;
-}
-
-.map-placeholder p {
-  font-size: 18px;
-  font-weight: 600;
-  margin: 15px 0 5px;
-}
-
-.map-placeholder span {
-  font-size: 14px;
+.contacts-map iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: none;
 }
 
 @media (max-width: 900px) {
@@ -225,5 +209,47 @@
   .map-placeholder {
     height: 300px;
   }
+@media (max-width: 600px) {
+  .contacts-map iframe {
+    height: 300px;
+  }
+}
+/* Карта */
+.contacts-map {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 18px;
+}
+
+.contacts-map iframe {
+  display: block;
+  width: 100%;
+  height: 450px;
+  border: 0;
+}
+
+/* Планшеты */
+@media (max-width: 900px) {
+  .contacts-map {
+    width: 100%;
+  }
+
+  .contacts-map iframe {
+    height: 380px;
+  }
+}
+
+/* Телефоны */
+@media (max-width: 600px) {
+  .contacts-map {
+    border-radius: 14px;
+  }
+
+  .contacts-map iframe {
+    height: 300px;
+  }
+}
+
 }
 </style>

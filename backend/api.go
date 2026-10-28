@@ -6,5 +6,6 @@ type API struct {
 	products  *ProductStore
 	orders    *OrderStore
 	admins    *AdminStore
+	notifier  *Notifier
 	jwtSecret []byte
 }

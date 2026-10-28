@@ -31,7 +31,12 @@ func main() {
 		products:  NewProductStore(pool),
 		orders:    NewOrderStore(pool),
 		admins:    NewAdminStore(pool),
+		notifier:  NewNotifier(),
 		jwtSecret: secret,
+	}
+
+	if !api.notifier.Enabled() {
+		log.Println("telegram notifications are disabled (set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID)")
 	}
 
 	if err := api.seedAdmin(); err != nil {
@@ -59,6 +64,7 @@ func main() {
 	mux.HandleFunc("GET /api/admin/orders", api.requireAuth(api.adminListOrders))
 	mux.HandleFunc("GET /api/admin/orders/{id}", api.requireAuth(api.adminGetOrder))
 	mux.HandleFunc("PATCH /api/admin/orders/{id}", api.requireAuth(api.adminUpdateOrderStatus))
+	mux.HandleFunc("POST /api/admin/orders/{id}/notify", api.requireAuth(api.adminNotifyOrder))
 
 	srv := &http.Server{
 		Addr:         ":8080",

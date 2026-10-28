@@ -1,116 +1,164 @@
+
+<script setup lang="ts">
+import { inject, computed, type ComputedRef } from 'vue'
+import { translations } from '../i18n/translations'
+
+const t = inject<ComputedRef<typeof translations.ru>>('t')
+
+const stats = computed(() => [
+  {
+    value: '10+',
+    label: t?.value.about.stats[0] ?? ''
+  },
+  {
+    value: '500+',
+    label: t?.value.about.stats[1] ?? ''
+  },
+  {
+    value: '1000+',
+    label: t?.value.about.stats[2] ?? ''
+  },
+  {
+    value: '20 000+',
+    label: t?.value.about.stats[3] ?? ''
+  }
+])
+</script>
+
 <template>
-    <section id="about" class="about">
-        <div class="about-image">
-            <img src="/images/workstations.png" alt="Современный офис FORMA">
-        </div>
-        <div class="about-content">
-            <h2>Создаём пространства, которые работают на ваш бизнес</h2>
-            <p> Мы поставляем современную офисную мебель для корпоративных офисов,
-                коворкингов, переговорных зон и ресепшен-площадок по всему Казахстану.
-                Каждый проект — индивидуальный подход, проверенные материалы и
-                профессиональный монтаж «под ключ».
-            </p>
-            
-        <div class="about-stats">
-
-            <div class="stat">
-                <h3>10+</h3>
-                <span>лет опыта</span>
-            </div>
-
-            <div class="stat">
-                <h3>500+</h3>
-                <span>реализованных проектов</span>
-            </div>
-
-            <div class="stat">
-                <h3>1000+</h3>
-                <span>довольных клиентов</span>
-            </div>
-
-            <div class="stat">
-                <h3>20 000+</h3>
-                <span>вариантов мебели</span>
-            </div>
-        </div>
+  <section id="about" class="about">
+    <div class="about-image">
+      <img
+        src="/images/workstations.png"
+        :alt="t?.about.imageAlt"
+      />
     </div>
-    </section>
+
+    <div class="about-content">
+      <h2>{{ t?.about.title }}</h2>
+
+      <p>{{ t?.about.description }}</p>
+
+      <div class="about-stats">
+        <div
+          v-for="stat in stats"
+          :key="stat.value"
+          class="stat"
+        >
+          <h3>{{ stat.value }}</h3>
+          <span>{{ stat.label }}</span>
+        </div>
+      </div>
+    </div>
+  </section>
 </template>
 
 <style scoped>
 .about {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    align-items: center;
-    padding: 60px 3%;
-    background: #ffffff;
-    gap: 50px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  padding: 60px 3%;
+  background: #ffffff;
+  gap: 50px;
 }
 
 .about-image img {
-    display: block;
-    object-fit: cover;
-    width: 100%;
-    height: auto;
-    border-radius: 10px;
+  display: block;
+  object-fit: cover;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
 }
 
 .about-content h2 {
-    font-size: 30px;
-    line-height: 1.25;
-    margin: 0 0 20px;
-    margin-bottom: 20px;
-    color: #191919;
+  font-size: 30px;
+  line-height: 1.25;
+  margin: 0 0 20px;
+  color: #191919;
 }
 
 .about-content p {
-    font-size: 15px;
-    line-height: 1.7;
-    margin: 0 0 30px;
-    color: #777;
+  font-size: 15px;
+  line-height: 1.7;
+  margin: 0 0 30px;
+  color: #777;
 }
 
 .about-stats {
-    display:grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 20px;
-    max-width: 440px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  max-width: 440px;
 }
 
 .stat h3 {
-    font-size: 34px;
-    color: #345bd6;
-    margin: 0 0 5px;
+  font-size: 34px;
+  color: #345bd6;
+  margin: 0 0 5px;
 }
 
 .stat span {
-    font-size: 13px;
-    color: #777;
+  font-size: 13px;
+  color: #777;
 }
 
-/* ===== ПЛАНШЕТ ===== */
+/* Планшеты */
 @media (max-width: 1024px) {
-    .about {
-        grid-template-columns: 1fr;
-        gap: 30px;
-        padding: 60px 3%;
-    }
+  .about {
+    grid-template-columns: 1fr;
+    gap: 30px;
+    padding: 60px 3%;
+  }
 
-    .about-image img {
-        min-height: 400px;
-    }
+  .about-image img {
+    max-height: 450px;
+  }
 
-    .about-content h2 {
-        font-size: 26px;
-    }
+  .about-content h2 {
+    font-size: 26px;
+  }
 
-    .about-stats {
-        gap: 25px;
-    }
+  .about-stats {
+    gap: 25px;
+  }
 
-    .stat h3 {
-        font-size: 30px;
-    }
+  .stat h3 {
+    font-size: 30px;
+  }
 }
 
+/* Телефоны */
+@media (max-width: 600px) {
+  .about {
+    padding: 45px 15px;
+    gap: 25px;
+  }
+
+  .about-image img {
+    max-height: 300px;
+  }
+
+  .about-content h2 {
+    font-size: 25px;
+    line-height: 1.3;
+  }
+
+  .about-content p {
+    font-size: 14px;
+  }
+
+  .about-stats {
+    gap: 20px 15px;
+  }
+
+  .stat h3 {
+    font-size: 27px;
+  }
+
+  .stat span {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+}
 </style>

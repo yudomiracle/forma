@@ -1,7 +1,8 @@
+
 <template>
   <section id="partners" class="partners">
     <div class="partners-container">
-      <h2>Нам доверяют</h2>
+      <h2>{{ tr('Нам доверяют') }}</h2>
 
       <div class="partners-grid">
         <a
@@ -15,12 +16,17 @@
           {{ partner.name }}
         </a>
       </div>
-
     </div>
   </section>
 </template>
 
+
+
 <script setup lang="ts">
+import { useTranslate } from '../i18n/useTranslate'
+
+const { tr } = useTranslate()
+
 interface Partner {
   id: number
   name: string
@@ -34,10 +40,11 @@ const partners: Partner[] = [
   { id: 4, name: 'Astana Hub', url: 'https://astanahub.com' },
   { id: 5, name: 'Samruk-Kazyna', url: 'https://www.sk.kz/' },
   { id: 6, name: 'KazMunayGas', url: 'https://www.kmg.kz/' },
-  { id: 7, name: 'Jusan Bank', url: 'https://alataucitybank.kz/ru' },
+  { id: 7, name: 'AlatauCity Bank', url: 'https://alataucitybank.kz/ru' },
   { id: 8, name: 'Spaces', url: 'https://spaces.com.kz/en/' }
 ]
 </script>
+
 
 <style scoped>
 .partners {

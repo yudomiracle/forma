@@ -1,9 +1,22 @@
-
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch, inject } from 'vue'
+import {
+  ref,
+  onMounted,
+  onUnmounted,
+  watch,
+  inject,
+  type Ref,
+  type ComputedRef
+} from 'vue'
+import type { Language } from '../i18n/translations'
+import { translations } from '../i18n/translations'
+
+const language = inject<Ref<Language>>('language')
+const t = inject<ComputedRef<typeof translations.ru>>('t')
 
 const openRequest = inject<() => void>('openRequest')
-const search = ref('')
+const productSearch = inject<Ref<string>>('productSearch')
+const search = productSearch ?? ref('')
 const menuOpen = ref(false)
 const headerVisible = ref(true)
 
@@ -25,6 +38,13 @@ function handleScroll() {
   }
 
   lastScrollY = currentY
+}
+
+function submitSearch() {
+  document.getElementById('our-products')?.scrollIntoView({
+    behavior: 'smooth',
+    block: 'start'
+  })
 }
 
 function handleMouseMove(event: MouseEvent) {
@@ -105,24 +125,34 @@ onUnmounted(() => {
 
     <!-- Десктопная навигация -->
     <nav class="navigation">
-      <a href="#about">О компании</a>
-      <a href="#our-products">Товары</a>
-      <a href="#partners">Партнёры</a>
-      <a href="#contacts">Контакты</a>
+      <a href="#about">{{ t?.nav.about }}</a>
+      <a href="#our-products">{{ t?.nav.products }}</a>
+      <a href="#partners">{{ t?.nav.partners }}</a>
+      <a href="#contacts">{{ t?.nav.contacts }}</a>
     </nav>
 
     <!-- Поиск -->
-    <div class="search-box">
-      <i class="bi bi-search"></i>
+<!-- Поиск -->
+<form class="search-box" @submit.prevent="submitSearch">
+  <i class="bi bi-search"></i>
 
-      <input
-        v-model="search"
-        type="search"
-        placeholder="Поиск"
-        class="search"
-        aria-label="Поиск товаров"
-      />
-    </div>
+  <input
+    id="site-product-search"
+    v-model="search"
+    type="search"
+    :placeholder="t?.nav.search"
+    class="search"
+    :aria-label="t?.nav.search"
+  />
+
+  <button
+    type="submit"
+    class="search-submit"
+    aria-label="Найти товары"
+  >
+    <i class="bi bi-arrow-right"></i>
+  </button>
+</form>
 
     <!-- Правая часть -->
     <div class="header-right">
@@ -131,18 +161,24 @@ onUnmounted(() => {
         +7 727 000 00 00
       </a>
 
-      <select class="language" aria-label="Язык">
-        <option>RU</option>
-        <option>KZ</option>
-        <option>EN</option>
-        <option>CN</option>
+      <select
+        v-if="language"
+        v-model="language"
+        class="language"
+        aria-label="Язык сайта"
+      >
+        <option value="ru">RU</option>
+        <option value="kk">KZ</option>
+        <option value="en">EN</option>
+        <option value="zh">CN</option>
       </select>
 
       <button
         type="button"
         class="request-btn"
-        @click="openRequest?.()">
-          Оставить заявку
+        @click="openRequest?.()"
+      >
+        {{ t?.nav.request }}
       </button>
     </div>
 
@@ -173,14 +209,14 @@ onUnmounted(() => {
         <a href="#partners" @click="closeMenu">Партнёры</a>
         <a href="#contacts" @click="closeMenu">Контакты</a>
 
-        <a
-          href="#contacts"
+        <button
+          type="button"
           class="mobile-request"
-          @click="closeMenu"
+          @click="closeMenu(); openRequest?.()"
         >
           Оставить заявку
           <i class="bi bi-arrow-up-right"></i>
-        </a>
+        </button>
       </nav>
     </Transition>
   </header>
@@ -311,6 +347,17 @@ onUnmounted(() => {
   transition: border-color 0.25s ease;
 }
 
+.search-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  border: none;
+  background: transparent;
+  color: #3158d8;
+  cursor: pointer;
+}
+
 .search-box:focus-within {
   border-color: #3158d8;
 }
@@ -346,18 +393,34 @@ onUnmounted(() => {
 
 .request-btn {
   padding: 13px 20px;
-  border-radius: 12px;
-
   background: #345bd6;
   color: white;
   text-decoration: none;
   white-space: nowrap;
+  font-family: inherit;
   font-size: 14px;
   font-weight: 600;
+
+  border: none;
+  border-radius: 12px;
+  outline: none;
+  box-shadow: none;
+  appearance: none;
+  cursor: pointer;
 
   transition:
     background 0.25s ease,
     transform 0.25s ease;
+}
+
+.request-btn:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+
+.request-btn:focus-visible {
+  outline: 2px solid #3158d8;
+  outline-offset: 3px;
 }
 
 .request-btn:hover {
@@ -512,6 +575,22 @@ onUnmounted(() => {
     padding: 8px 10px;
     font-size: 12px;
   }
+
+  .mobile-menu .mobile-request {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 14px 0;
+  border: none;
+  background: transparent;
+  color: #3158d8;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
 }
 
 /* Для пользователей с отключёнными анимациями */

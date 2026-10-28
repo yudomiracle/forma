@@ -1,7 +1,8 @@
+
 <template>
   <section id="our-products" class="products">
     <div class="products-container">
-      <h2>Наши товары</h2>
+      <h2>{{ tr('Наши товары') }}</h2>
 
       <div class="products-filters">
         <button
@@ -10,9 +11,18 @@
           :class="{ active: activeFilter === filter }"
           @click="activeFilter = filter"
         >
-          {{ filter }}
+          {{ tr(filter) }}
         </button>
       </div>
+
+      <p v-if="productSearch.trim()" class="search-results">
+        {{ tr('Результаты поиска') }}: «{{ productSearch }}»
+        — {{ filteredProducts.length }} {{ tr('товаров') }}
+      </p>
+
+      <p v-if="filteredProducts.length === 0" class="empty-products">
+        {{ tr('По вашему запросу товары не найдены.') }}
+      </p>
 
       <div class="products-grid">
         <div
@@ -24,7 +34,7 @@
 
           <div class="product-info">
             <h3>{{ product.name }}</h3>
-            <p>{{ product.description }}</p>
+            <p>{{ tr(product.description) }}</p>
 
             <div class="product-bottom">
               <span class="product-price">
@@ -35,7 +45,7 @@
                 class="order-button"
                 @click="requestProduct(product)"
               >
-                Заказать
+                {{ tr('Заказать') }}
               </button>
             </div>
           </div>
@@ -46,7 +56,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, inject, type Ref } from 'vue'
+import { useTranslate } from '../i18n/useTranslate'
+
+const { tr } = useTranslate()
 
 interface Product {
   id: number
@@ -57,10 +70,24 @@ interface Product {
   image: string
 }
 
-const filters = ['Все', 'Столы', 'Кресла', 'Переговорные', 'Мягкая мебель', 'Системы хранения']
+const filters = [
+  'Все',
+  'Столы',
+  'Кресла',
+  'Переговорные',
+  'Мягкая мебель',
+  'Системы хранения'
+]
 
 const activeFilter = ref('Все')
 
+const productSearch = inject<Ref<string>>(
+  'productSearch',
+  ref('')
+)
+
+const openRequest =
+  inject<(productName?: string) => void>('openRequest')
 
 const products: Product[] = [
   {
@@ -76,7 +103,7 @@ const products: Product[] = [
     name: 'Executive Desk Milano',
     description: 'Представительский руководительский стол.',
     price: 650000,
-    image: '/images/executive.png', 
+    image: '/images/executive.png',
     category: 'Столы'
   },
   {
@@ -130,21 +157,33 @@ const products: Product[] = [
 ]
 
 const filteredProducts = computed(() => {
-  if (activeFilter.value === 'Все') {
-    return products
-  }
+  const query = productSearch.value.trim().toLocaleLowerCase()
 
-  return products.filter(
-    product => product.category === activeFilter.value
-  )
+  return products.filter(product => {
+    const matchesCategory =
+      activeFilter.value === 'Все' ||
+      product.category === activeFilter.value
+
+    const searchableText = [
+      product.name,
+      product.description,
+      product.category,
+      tr(product.description),
+      tr(product.category)
+    ].join(' ').toLocaleLowerCase()
+
+    const matchesSearch =
+      !query || searchableText.includes(query)
+
+    return matchesCategory && matchesSearch
+  })
 })
 
 function requestProduct(product: Product) {
-  // Пока проверяем выбор товара.
-  // Позже откроем форму заявки.
-  console.log('Выбран товар:', product.name)
+  openRequest?.(product.name)
 }
 </script>
+
 
 <style scoped>
 .products {
@@ -308,4 +347,20 @@ function requestProduct(product: Product) {
     font-size: 12px;
   }
 }
+
+.search-results {
+  margin: 0 0 20px;
+  color: #555;
+  font-size: 14px;
+}
+
+.empty-products {
+  padding: 35px 20px;
+  border-radius: 14px;
+  background: #f6f8fc;
+  color: #777;
+  text-align: center;
+  font-size: 15px;
+}
+
 </style>

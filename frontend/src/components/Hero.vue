@@ -1,6 +1,11 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, inject } from 'vue'
+import type { ComputedRef } from 'vue'
+import { translations } from '../i18n/translations'
 
+const t = inject<ComputedRef<typeof translations.ru>>('t')
+
+const openRequest = inject<() => void>('openRequest')
 const mouseX = ref(0)
 const mouseY = ref(0)
 
@@ -72,31 +77,36 @@ function resetMouse() {
       </div>
 
       <!-- Основной текст -->
+
       <div class="hero-text">
-        <span class="hero-label">OFFICE FURNITURE</span>
+        <span class="hero-label">
+          {{ t?.hero.label }}
+        </span>
 
         <h1 class="hero-title">
-          Мебель для офиса,<br />
-          в котором хочется<br />
-          работать
+          {{ t?.hero.title }}
         </h1>
 
         <p class="hero-description">
-          Современные решения для рабочих пространств —
-          от отдельных рабочих мест до комплексного оснащения офиса.
+          {{ t?.hero.description }}
         </p>
 
         <div class="hero-buttons">
           <a href="#our-products" class="primary-btn">
-            Смотреть товары
+            {{ t?.hero.products }}
             <i class="bi bi-arrow-right"></i>
           </a>
 
-          <a href="#contacts" class="secondary-btn">
-            Оставить заявку
-          </a>
+          <button
+            type="button"
+            class="secondary-btn"
+            @click="openRequest?.()"
+          >
+            {{ t?.hero.request }}
+          </button>
         </div>
       </div>
+
     </div>
 
     <div class="hero-image">
@@ -231,6 +241,7 @@ function resetMouse() {
   line-height: 1.12;
   letter-spacing: -1.5px;
   color: #1d1d1d;
+  white-space: pre-line;
 }
 
 .hero-description {
@@ -248,7 +259,8 @@ function resetMouse() {
   gap: 12px;
 }
 
-.hero-buttons a {
+.hero-buttons a,
+.hero-buttons button {
   display: inline-flex;
   justify-content: center;
   align-items: center;
@@ -358,7 +370,8 @@ function resetMouse() {
     gap: 10px;
   }
 
-  .hero-buttons a {
+  .hero-buttons a,
+  .hero-buttons button {
     width: 100%;
     height: 42px;
     font-size: 12px;

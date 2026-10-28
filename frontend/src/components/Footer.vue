@@ -1,3 +1,8 @@
+<script setup lang="ts">
+import { useTranslate } from '../i18n/useTranslate'
+
+const { tr } = useTranslate()
+</script>
 
 <template>
   <footer class="footer">
@@ -14,8 +19,7 @@
           </a>
 
           <p>
-            Современная офисная мебель для
-            корпоративных пространств Казахстана.
+            {{ tr('Современная офисная мебель для корпоративных пространств Казахстана.') }}
           </p>
 
           <div class="footer-socials">
@@ -30,35 +34,54 @@
 
         <!-- Навигация -->
         <div class="footer-column">
-          <h3>НАВИГАЦИЯ</h3>
-          <a href="#about">О компании</a>
-          <a href="#products">Товары</a>
-          <a href="#partners">Партнёры</a>
-          <a href="#contacts">Контакты</a>
+          <h3>{{ tr('НАВИГАЦИЯ') }}</h3>
+          <a href="#about">{{ tr('О компании') }}</a>
+          <a href="#products">{{ tr('Товары') }}</a>
+          <a href="#partners">{{ tr('Партнёры') }}</a>
+          <a href="#contacts">{{ tr('Контакты') }}</a>
         </div>
 
         <!-- Контакты -->
         <div class="footer-column">
-          <h3>КОНТАКТЫ</h3>
-          <p>г. Астана, ул. Конаева, 10</p>
-          <a href="tel:+77270000000">+7 727 000 00 00</a>
-          <a href="mailto:info@forma.kz">info@forma.kz</a>
-          <p>Пн–Пт: 09:00–18:00, Сб: 10:00–16:00</p>
+          <h3>{{ tr('КОНТАКТЫ') }}</h3>
+
+          <p>
+            {{ tr('г. Астана, ул. Конаева, 10') }}
+          </p>
+
+          <a href="tel:+77270000000">
+            +7 727 000 00 00
+          </a>
+
+          <a href="mailto:info@forma.kz">
+            info@forma.kz
+          </a>
+
+          <p>
+            {{ tr('Пн–Пт: 09:00–18:00, Сб: 10:00–16:00') }}
+          </p>
         </div>
 
-        <!-- Legal -->
+        <!-- Юридическая информация -->
         <div class="footer-column">
           <h3>LEGAL</h3>
-          <a href="/privacy">Политика конфиденциальности</a>
+
+          <a href="/privacy">
+            {{ tr('Политика конфиденциальности') }}
+          </a>
         </div>
+
       </div>
 
       <div class="footer-bottom">
-        <p>© 2026 Forma. Все права защищены.</p>
+        <p>
+          © 2026 Forma. {{ tr('Все права защищены.') }}
+        </p>
       </div>
     </div>
   </footer>
 </template>
+
 
 <style scoped>
 .footer {

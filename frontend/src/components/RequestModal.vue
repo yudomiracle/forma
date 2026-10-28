@@ -1,14 +1,20 @@
-
 <script setup lang="ts">
-import { ref, watch, onUnmounted } from 'vue'
+import { ref, watch, onUnmounted, nextTick } from 'vue'
+import { useTranslate } from '../i18n/useTranslate'
+
+const { tr, language } = useTranslate()
 
 const props = defineProps<{
   open: boolean
+  productName?: string
 }>()
 
 const emit = defineEmits<{
   close: []
 }>()
+
+const modalElement = ref<HTMLElement | null>(null)
+let previousFocusedElement: HTMLElement | null = null
 
 const name = ref('')
 const phone = ref('')
@@ -21,8 +27,39 @@ function closeModal() {
   emit('close')
 }
 
-function handleKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') closeModal()
+function handleModalKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    closeModal()
+    return
+  }
+
+  if (event.key !== 'Tab' || !modalElement.value) return
+
+  const focusable = Array.from(
+    modalElement.value.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href]'
+    )
+  ).filter(element => element.getClientRects().length > 0)
+
+  if (!focusable.length) {
+    event.preventDefault()
+    return
+  }
+
+  const first = focusable[0]!
+  const last = focusable[focusable.length - 1]!
+
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault()
+    last.focus()
+  } else if (
+    !event.shiftKey &&
+    document.activeElement === last
+  ) {
+    event.preventDefault()
+    first.focus()
+  }
 }
 
 watch(
@@ -32,16 +69,22 @@ watch(
 
     if (isOpen) {
       message.value = ''
-      window.addEventListener('keydown', handleKeydown)
+      previousFocusedElement = document.activeElement as HTMLElement
+
+      nextTick(() => {
+        modalElement.value?.querySelector<HTMLElement>('input')?.focus()
+      })
     } else {
-      window.removeEventListener('keydown', handleKeydown)
+      nextTick(() => {
+        previousFocusedElement?.focus()
+      })
     }
-  }
+  },
+  { immediate: true }
 )
 
 onUnmounted(() => {
   document.body.style.overflow = ''
-  window.removeEventListener('keydown', handleKeydown)
 })
 
 function submitRequest() {
@@ -58,10 +101,13 @@ function submitRequest() {
   }
 
   // Здесь позже подключим POST /api/orders.
-  // Пока не отправляем и не показываем ложный успех.
-  message.value = 'Форма заполнена. Подключение отправки на сервер — следующий шаг.'
+  // Пока не отправляем данные на сервер.
+  message.value =
+    'Форма заполнена. Подключение отправки на сервер — следующий шаг.'
 }
 </script>
+
+
 
 <template>
   <Transition name="modal">
@@ -71,15 +117,17 @@ function submitRequest() {
       @click.self="closeModal"
     >
       <div
+        ref="modalElement"
         class="modal-card"
         role="dialog"
         aria-modal="true"
         aria-labelledby="request-title"
+        @keydown="handleModalKeydown"
       >
         <button
           class="modal-close"
           type="button"
-          aria-label="Закрыть"
+          :aria-label="tr('Закрыть')"
           @click="closeModal"
         >
           <i class="bi bi-x-lg"></i>
@@ -87,28 +135,41 @@ function submitRequest() {
 
         <div class="modal-heading">
           <span class="modal-label">FORMA</span>
-          <h2 id="request-title">Оставить заявку</h2>
+
+          <h2 id="request-title">
+            {{ tr('Оставить заявку') }}
+          </h2>
+
           <p>
-            Расскажите, какая мебель вам нужна.
-            Мы свяжемся с вами для обсуждения деталей.
+            {{ tr('Расскажите, какая мебель вам нужна. Мы свяжемся с вами для обсуждения деталей.') }}
+          </p>
+
+          <p v-if="productName" class="selected-product">
+            {{ tr('Выбранный товар') }}: {{ productName }}
           </p>
         </div>
 
         <form class="request-form" @submit.prevent="submitRequest">
           <div class="field">
-            <label for="request-name">Ваше имя *</label>
+            <label for="request-name">
+              {{ tr('Ваше имя') }} *
+            </label>
+
             <input
               id="request-name"
               v-model="name"
               type="text"
               autocomplete="name"
-              placeholder="Введите имя"
+              :placeholder="tr('Введите имя')"
               required
             />
           </div>
 
           <div class="field">
-            <label for="request-phone">Телефон *</label>
+            <label for="request-phone">
+              {{ tr('Телефон') }} *
+            </label>
+
             <input
               id="request-phone"
               v-model="phone"
@@ -121,6 +182,7 @@ function submitRequest() {
 
           <div class="field">
             <label for="request-email">Email</label>
+
             <input
               id="request-email"
               v-model="email"
@@ -131,28 +193,41 @@ function submitRequest() {
           </div>
 
           <div class="field">
-            <label for="request-comment">Комментарий</label>
+            <label for="request-comment">
+              {{ tr('Комментарий') }}
+            </label>
+
             <textarea
               id="request-comment"
               v-model="comment"
               rows="3"
-              placeholder="Что вас интересует?"
+              :placeholder="tr('Что вас интересует?')"
             ></textarea>
           </div>
 
-          <label class="consent">
-            <input v-model="consent" type="checkbox" required />
+          <label class="consent" for="request-consent">
+            <input
+              id="request-consent"
+              v-model="consent"
+              type="checkbox"
+              required
+            />
+
             <span>
-              Согласен на обработку персональных данных
+              {{
+                language === 'zh'
+                  ? '我同意处理我的个人信息'
+                  : tr('Согласен на обработку персональных данных')
+              }}
             </span>
           </label>
 
           <p v-if="message" class="form-message" role="status">
-            {{ message }}
+            {{ tr(message) }}
           </p>
 
           <button class="submit-btn" type="submit">
-            Отправить заявку
+            {{ tr('Отправить заявку') }}
             <i class="bi bi-arrow-right"></i>
           </button>
         </form>
@@ -160,6 +235,7 @@ function submitRequest() {
     </div>
   </Transition>
 </template>
+
 
 <style scoped>
 .modal-overlay {
@@ -354,4 +430,15 @@ function submitRequest() {
     transition: none;
   }
 }
+
+.selected-product {
+  margin-top: 12px !important;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #edf2ff;
+  color: #3158d8 !important;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 </style>

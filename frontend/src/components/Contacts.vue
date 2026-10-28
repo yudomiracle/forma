@@ -1,67 +1,89 @@
+
+<script setup lang="ts">
+import { inject } from 'vue'
+import { useTranslate } from '../i18n/useTranslate'
+
+const { tr } = useTranslate()
+
+const openRequest = inject<(productName?: string) => void>('openRequest')
+</script>
+
+
 <template>
-    <section id="contacts" class="contacts">
-        <div class="contacts-container">
+  <section id="contacts" class="contacts">
+    <div class="contacts-container">
 
-            <div class="contacts-info">
-                <h2>Свяжитесь с нами</h2>
+      <div class="contacts-info">
+        <h2>{{ tr('Свяжитесь с нами') }}</h2>
 
-                <div class="contacts-item">
-                    <div class="contacts-icon">
-                        <i class="bi bi-geo-alt"></i>
-                    </div>
-                    <span>г. Астана, ул. Динмухамеда Конаева, 10</span>
-                </div>
-
-                <div class="contacts-item">
-                    <div class="contacts-icon">
-                        <i class="bi bi-telephone"></i>
-                    </div>
-                    <a href="tel: +77270000000">
-                        +7 727 000 00 00
-                    </a>
-                </div>
-
-                <div class="contacts-item">
-                    <div class="contacts-icon">
-                        <i class="bi bi-envelope"></i>
-                    </div>
-                    <a href="mailto:info@forma.kz">
-                        info@forma.kz
-                    </a>
-                </div>
-
-                <div class="contacts-item">
-                    <div class="contacts-icon">
-                        <i class="bi bi-clock"></i>
-                    </div>
-                    <span>Пн–Пт: 09:00–18:00, Сб: 10:00–16:00</span>
-                </div>
-
-                <div class="contacts-socials">
-                    <a href="#" aria-label="Instagram">
-                        <i class="bi bi-instagram"></i>
-                    </a>
-
-                    <a href="#" aria-label="Telegram">
-                        <i class="bi bi-telegram"></i>
-                    </a>
-                </div>
-
-                <button class="contacts-button">
-                    Оставить заявку
-                    <i class="bi bi-arrow-right"></i>
-                </button>
-            </div>
-            <div class="contacts-map">
-              <iframe
-                src="/map.html"
-                title="Интерактивная карта 2ГИС"
-                loading="lazy"
-              ></iframe>
-            </div>
+        <div class="contacts-item">
+          <div class="contacts-icon">
+            <i class="bi bi-geo-alt"></i>
+          </div>
+          <span>
+            {{ tr('г. Астана, ул. Динмухамеда Конаева, 10') }}
+          </span>
         </div>
-    </section>
+
+        <div class="contacts-item">
+          <div class="contacts-icon">
+            <i class="bi bi-telephone"></i>
+          </div>
+          <a href="tel:+77270000000">
+            +7 727 000 00 00
+          </a>
+        </div>
+
+        <div class="contacts-item">
+          <div class="contacts-icon">
+            <i class="bi bi-envelope"></i>
+          </div>
+          <a href="mailto:info@forma.kz">
+            info@forma.kz
+          </a>
+        </div>
+
+        <div class="contacts-item">
+          <div class="contacts-icon">
+            <i class="bi bi-clock"></i>
+          </div>
+          <span>
+            {{ tr('Пн–Пт: 09:00–18:00, Сб: 10:00–16:00') }}
+          </span>
+        </div>
+
+        <div class="contacts-socials">
+          <a href="#" aria-label="Instagram">
+            <i class="bi bi-instagram"></i>
+          </a>
+
+          <a href="#" aria-label="Telegram">
+            <i class="bi bi-telegram"></i>
+          </a>
+        </div>
+
+        <button
+          type="button"
+          class="contacts-button"
+          @click="openRequest?.()"
+        >
+          {{ tr('Оставить заявку') }}
+          <i class="bi bi-arrow-right"></i>
+        </button>
+      </div>
+
+      <div class="contacts-map">
+        <iframe
+          src="/map.html"
+          :title="tr('Интерактивная карта 2ГИС')"
+          loading="lazy"
+        ></iframe>
+      </div>
+
+    </div>
+  </section>
 </template>
+
 
 <style scoped>
 .contacts {
@@ -180,6 +202,7 @@
   border: none;
 }
 
+/* Планшеты */
 @media (max-width: 900px) {
   .contacts-container {
     grid-template-columns: 1fr;
@@ -189,8 +212,13 @@
   .contacts {
     padding: 70px 4%;
   }
+
+  .contacts-map {
+    height: 380px;
+  }
 }
 
+/* Телефоны */
 @media (max-width: 600px) {
   .contacts {
     padding: 55px 15px;
@@ -201,55 +229,14 @@
     margin-bottom: 30px;
   }
 
-  .contact-item {
+  .contacts-item {
     font-size: 14px;
     gap: 12px;
   }
 
-  .map-placeholder {
-    height: 300px;
-  }
-@media (max-width: 600px) {
-  .contacts-map iframe {
-    height: 300px;
-  }
-}
-/* Карта */
-.contacts-map {
-  width: 100%;
-  min-width: 0;
-  overflow: hidden;
-  border-radius: 18px;
-}
-
-.contacts-map iframe {
-  display: block;
-  width: 100%;
-  height: 450px;
-  border: 0;
-}
-
-/* Планшеты */
-@media (max-width: 900px) {
   .contacts-map {
-    width: 100%;
-  }
-
-  .contacts-map iframe {
-    height: 380px;
-  }
-}
-
-/* Телефоны */
-@media (max-width: 600px) {
-  .contacts-map {
+    height: 300px;
     border-radius: 14px;
   }
-
-  .contacts-map iframe {
-    height: 300px;
-  }
-}
-
 }
 </style>

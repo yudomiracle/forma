@@ -20,9 +20,10 @@
         — {{ filteredProducts.length }} {{ tr('товаров') }}
       </p>
 
-      <p v-if="filteredProducts.length === 0" class="empty-products">
-        {{ tr('По вашему запросу товары не найдены.') }}
-      </p>
+      <p
+        v-if="!isLoading && !loadError && filteredProducts.length === 0"
+        class="empty-products"
+      ></p>
 
       <div class="products-grid">
         <div
@@ -30,11 +31,16 @@
           :key="product.id"
           class="product-card"
         >
-          <img :src="product.image" :alt="product.name" />
+          <img
+            :src="product.image"
+            :alt="product.name"
+            loading="lazy"
+            @error="handleImageError"
+          />
 
           <div class="product-info">
             <h3>{{ product.name }}</h3>
-            <p>{{ tr(product.description) }}</p>
+            <p>{{ product.description }}</p>
 
             <div class="product-bottom">
               <span class="product-price">
@@ -56,13 +62,21 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, inject, type Ref } from 'vue'
+import { ref, computed, inject, watch, onMounted, type Ref } from 'vue'
 import { useTranslate } from '../i18n/useTranslate'
 
-const { tr } = useTranslate()
+const { tr, language } = useTranslate()
+
+interface ApiProduct {
+  id: string
+  name: string
+  description: string
+  price: number
+  image_url: string | null
+}
 
 interface Product {
-  id: number
+  id: string
   name: string
   description: string
   price: number
@@ -80,86 +94,100 @@ const filters = [
 ]
 
 const activeFilter = ref('Все')
+const products = ref<Product[]>([])
+const isLoading = ref(false)
+const loadError = ref('')
 
 const productSearch = inject<Ref<string>>(
   'productSearch',
   ref('')
 )
 
-const openRequest =
-  inject<(productName?: string) => void>('openRequest')
+const openRequest = inject<
+  (productName?: string, productId?: string) => void
+>('openRequest')
 
-const products: Product[] = [
-  {
-    id: 1,
-    name: 'Ergo Pro Chair',
-    description: 'Эргономичное кресло с поддержкой поясницы.',
-    price: 185000,
-    image: '/images/chairs.png',
-    category: 'Кресла'
-  },
-  {
-    id: 2,
-    name: 'Executive Desk Milano',
-    description: 'Представительский руководительский стол.',
-    price: 650000,
-    image: '/images/executive.png',
-    category: 'Столы'
-  },
-  {
-    id: 3,
-    name: 'Meeting Table Forma',
-    description: 'Переговорный стол с лаконичным дизайном.',
-    price: 420000,
-    image: '/images/meetingtable.png',
-    category: 'Переговорные'
-  },
-  {
-    id: 4,
-    name: 'Workstation Duo',
-    description: 'Двойная рабочая станция для офиса.',
-    price: 350000,
-    image: '/images/workstationduo.png',
-    category: 'Столы'
-  },
-  {
-    id: 5,
-    name: 'Executive Chair Prime',
-    description: 'Представительское кресло руководителя.',
-    price: 390000,
-    image: '/images/executivechair.png',
-    category: 'Кресла'
-  },
-  {
-    id: 6,
-    name: 'Office Cabinet Line',
-    description: 'Модульный шкаф для хранения документов.',
-    price: 220000,
-    image: '/images/office-line.png',
-    category: 'Системы хранения'
-  },
-  {
-    id: 7,
-    name: 'Lounge Sofa Soft',
-    description: 'Комфортный диван для зоны отдыха.',
-    price: 480000,
-    image: '/images/loungesofa.png',
-    category: 'Мягкая мебель'
-  },
-  {
-    id: 8,
-    name: 'Reception Desk Axis',
-    description: 'Стойка ресепшен для офисного пространства.',
-    price: 550000,
-    image: '/images/receptiondesk.png',
-    category: 'Столы'
+function detectCategory(name: string): string {
+  const value = name.toLowerCase()
+
+  if (/кресл|chair|椅|орындық/.test(value)) {
+    return 'Кресла'
   }
-]
+
+  if (/переговор|meeting|会议|келіссөз/.test(value)) {
+    return 'Переговорные'
+  }
+
+  if (/диван|sofa|沙发|мягк|жұмсақ/.test(value)) {
+    return 'Мягкая мебель'
+  }
+
+  if (/шкаф|cabinet|storage|储物|сақтау/.test(value)) {
+    return 'Системы хранения'
+  }
+
+  if (/стол|desk|table|桌|үстел/.test(value)) {
+    return 'Столы'
+  }
+
+  return 'Все'
+}
+
+let requestVersion = 0
+
+async function loadProducts() {
+  const currentRequest = ++requestVersion
+
+  isLoading.value = true
+  loadError.value = ''
+
+  try {
+    const response = await fetch(
+      `/api/products?lang=${encodeURIComponent(language.value)}`
+    )
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`)
+    }
+
+    const data: unknown = await response.json()
+
+    if (!Array.isArray(data)) {
+      throw new Error('Invalid products response')
+    }
+
+    const loadedProducts: Product[] = (data as ApiProduct[]).map(
+      product => ({
+        id: product.id,
+        name: product.name,
+        description: product.description,
+        price: product.price,
+        category: detectCategory(product.name),
+        image: product.image_url || '/images/chairs.png'
+      })
+    )
+
+    if (currentRequest === requestVersion) {
+      products.value = loadedProducts
+    }
+  } catch (error) {
+    console.error('Failed to load products:', error)
+
+    if (currentRequest === requestVersion) {
+      products.value = []
+      loadError.value = 'Не удалось загрузить товары.'
+    }
+  } finally {
+    if (currentRequest === requestVersion) {
+      isLoading.value = false
+    }
+  }
+}
 
 const filteredProducts = computed(() => {
   const query = productSearch.value.trim().toLocaleLowerCase()
 
-  return products.filter(product => {
+  return products.value.filter(product => {
     const matchesCategory =
       activeFilter.value === 'Все' ||
       product.category === activeFilter.value
@@ -168,7 +196,6 @@ const filteredProducts = computed(() => {
       product.name,
       product.description,
       product.category,
-      tr(product.description),
       tr(product.category)
     ].join(' ').toLocaleLowerCase()
 
@@ -180,8 +207,24 @@ const filteredProducts = computed(() => {
 })
 
 function requestProduct(product: Product) {
-  openRequest?.(product.name)
+  openRequest?.(product.name, product.id)
 }
+
+function handleImageError(event: Event) {
+  const image = event.target as HTMLImageElement
+  const fallback = '/images/chairs.png'
+
+  if (!image.src.endsWith(fallback)) {
+    image.src = fallback
+  }
+}
+
+onMounted(loadProducts)
+
+watch(language, () => {
+  activeFilter.value = 'Все'
+  loadProducts()
+})
 </script>
 
 

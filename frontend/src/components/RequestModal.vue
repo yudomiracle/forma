@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { ref, watch, onUnmounted, nextTick } from 'vue'
 import { useTranslate } from '../i18n/useTranslate'
+import { getFormError, getFormSuccess } from '../i18n/formErrors'
 
 const { tr, language } = useTranslate()
 
 const props = defineProps<{
   open: boolean
   productName?: string
+  productId?: string
 }>()
 
 const emit = defineEmits<{
@@ -22,6 +24,7 @@ const email = ref('')
 const comment = ref('')
 const consent = ref(false)
 const message = ref('')
+const isSubmitting = ref(false)
 
 function closeModal() {
   emit('close')
@@ -87,11 +90,25 @@ onUnmounted(() => {
   document.body.style.overflow = ''
 })
 
-function submitRequest() {
+
+async function submitRequest() {
+  if (isSubmitting.value) return
+
   message.value = ''
 
-  if (!name.value.trim() || !phone.value.trim()) {
-    message.value = 'Заполните имя и телефон.'
+  if (name.value.trim().length < 2 || name.value.trim().length > 50) {
+    message.value = 'Имя должно содержать от 2 до 50 символов.'
+    return
+  }
+
+  const phoneDigits = phone.value.replace(/\D/g, '')
+
+  if (
+    !phone.value.trim().startsWith('+') ||
+    phoneDigits.length < 10 ||
+    phoneDigits.length > 15
+  ) {
+    message.value = 'Введите телефон в международном формате.'
     return
   }
 
@@ -100,11 +117,104 @@ function submitRequest() {
     return
   }
 
-  // Здесь позже подключим POST /api/orders.
-  // Пока не отправляем данные на сервер.
-  message.value =
-    'Форма заполнена. Подключение отправки на сервер — следующий шаг.'
+  if (comment.value.length > 500) {
+    message.value = 'Комментарий не должен превышать 500 символов.'
+    return
+  }
+
+  isSubmitting.value = true
+
+  try {
+    const response = await fetch('/api/orders', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        name: name.value.trim(),
+        phone: phone.value.trim(),
+        email: email.value.trim(),
+        quantity: 1,
+        comment: comment.value.trim(),
+        lang: language.value,
+        consent: consent.value,
+        website: ''
+      })
+    })
+
+
+if (!response.ok) {
+  if (response.status === 429) {
+    message.value = getFormError(
+      language.value,
+      'too_many_requests'
+    )
+    return
+  }
+
+  if (response.status === 400) {
+    const data = await response.json().catch(() => null)
+
+    const fields = data?.error?.fields
+
+    if (fields && typeof fields === 'object') {
+      const firstCode = Object.values(fields).find(
+        (value): value is string =>
+          typeof value === 'string'
+      )
+
+      if (firstCode) {
+        message.value = getFormError(
+          language.value,
+          firstCode
+        )
+        return
+      }
+    }
+
+    message.value = getFormError(
+      language.value,
+      'validation_error'
+    )
+    return
+  }
+
+  message.value = getFormError(
+    language.value,
+    'server_error'
+  )
+  return
 }
+
+
+    if (response.status !== 201) {
+      message.value = 'Неожиданный ответ сервера. Проверьте статус заявки.'
+      return
+    }
+
+    const data: { number: number } = await response.json()
+
+    if (typeof data.number !== 'number') {
+      message.value = 'Ответ сервера получен, но номер заявки отсутствует.'
+      return
+    }
+
+    message.value = getFormSuccess(language.value, data.number)
+
+    name.value = ''
+    phone.value = ''
+    email.value = ''
+    comment.value = ''
+    consent.value = false
+
+  } catch (error) {
+    console.error('Order submission error:', error)
+    message.value = getFormError(language.value, 'network_error')
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
 </script>
 
 
@@ -124,15 +234,6 @@ function submitRequest() {
         aria-labelledby="request-title"
         @keydown="handleModalKeydown"
       >
-        <button
-          class="modal-close"
-          type="button"
-          :aria-label="tr('Закрыть')"
-          @click="closeModal"
-        >
-          <i class="bi bi-x-lg"></i>
-        </button>
-
         <div class="modal-heading">
           <span class="modal-label">FORMA</span>
 
@@ -223,13 +324,20 @@ function submitRequest() {
           </label>
 
           <p v-if="message" class="form-message" role="status">
-            {{ tr(message) }}
+            {{ message }}
           </p>
-
-          <button class="submit-btn" type="submit">
-            {{ tr('Отправить заявку') }}
-            <i class="bi bi-arrow-right"></i>
-          </button>
+            <button
+              class="submit-btn"
+              type="submit"
+              :disabled="isSubmitting"
+            >
+              {{
+                isSubmitting
+                  ? tr('Отправка...')
+                  : tr('Отправить заявку')
+              }}
+              <i class="bi bi-arrow-right"></i>
+            </button>
         </form>
       </div>
     </div>

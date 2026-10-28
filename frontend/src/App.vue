@@ -25,6 +25,7 @@ import RequestModal from './components/RequestModal.vue'
 // Состояние приложения
 const requestOpen = ref(false)
 const selectedProduct = ref('')
+const selectedProductId = ref('')
 const productSearch = ref('')
 const language = ref<Language>('ru')
 
@@ -40,8 +41,9 @@ provide('productSearch', productSearch)
 const { tr } = useTranslate()
 
 // Открытие формы заявки
-function openRequest(productName = '') {
+function openRequest(productName = '', productId = '') {
   selectedProduct.value = productName
+  selectedProductId.value = productId
   requestOpen.value = true
 }
 
@@ -81,12 +83,11 @@ onUnmounted(() => {
 })
 </script>
 
-
-
 <template>
   <a href="#main-content" class="skip-link">
-    Перейти к содержимому
+    {{ tr('Перейти к содержимому') }}
   </a>
+
   <Header />
 
   <main id="main-content" tabindex="-1">
@@ -97,15 +98,18 @@ onUnmounted(() => {
     <Products />
     <Partners />
     <Contacts />
-    <Footer />
   </main>
+
+  <Footer />
 
   <RequestModal
     :open="requestOpen"
     :product-name="selectedProduct"
-    @close="requestOpen = false"
+    :product-id="selectedProductId"
+    @close="closeRequest"
   />
 </template>
+
 <style>
 body {
   margin: 0;

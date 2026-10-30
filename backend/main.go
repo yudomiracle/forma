@@ -43,15 +43,19 @@ func main() {
 		log.Fatal(err)
 	}
 
+	// ограничения частоты: заявки и попытки входа
+	orderLimiter := newRateLimiter(5, time.Minute)
+	loginLimiter := newRateLimiter(10, time.Minute)
+
 	mux := http.NewServeMux()
 
 	// ---- публичные ----
 	mux.HandleFunc("GET /api/products", api.listProducts)
 	mux.HandleFunc("GET /api/products/{id}", api.getProduct)
-	mux.HandleFunc("POST /api/orders", api.createOrder)
+	mux.HandleFunc("POST /api/orders", orderLimiter.wrap(api.createOrder))
 
 	// ---- вход и выход админа ----
-	mux.HandleFunc("POST /api/admin/auth/login", api.login)
+	mux.HandleFunc("POST /api/admin/auth/login", loginLimiter.wrap(api.login))
 	mux.HandleFunc("POST /api/admin/auth/logout", api.requireAuth(api.logout))
 
 	// ---- админские: товары ----

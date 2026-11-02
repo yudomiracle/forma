@@ -8,4 +8,6 @@ type API struct {
 	admins    *AdminStore
 	notifier  *Notifier
 	jwtSecret []byte
+
+	uploadsDir string // папка с загруженными картинками
 }

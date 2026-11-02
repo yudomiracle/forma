@@ -27,12 +27,21 @@ func main() {
 	defer pool.Close()
 	log.Println("database connected")
 
+	uploadsDir := os.Getenv("UPLOADS_DIR")
+	if uploadsDir == "" {
+		uploadsDir = "uploads"
+	}
+	if err := os.MkdirAll(uploadsDir, 0o755); err != nil {
+		log.Fatalf("uploads dir: %v", err)
+	}
+
 	api := &API{
-		products:  NewProductStore(pool),
-		orders:    NewOrderStore(pool),
-		admins:    NewAdminStore(pool),
-		notifier:  NewNotifier(),
-		jwtSecret: secret,
+		uploadsDir: uploadsDir,
+		products:   NewProductStore(pool),
+		orders:     NewOrderStore(pool),
+		admins:     NewAdminStore(pool),
+		notifier:   NewNotifier(),
+		jwtSecret:  secret,
 	}
 
 	if !api.notifier.Enabled() {
@@ -58,8 +67,13 @@ func main() {
 	mux.HandleFunc("POST /api/admin/auth/login", loginLimiter.wrap(api.login))
 	mux.HandleFunc("POST /api/admin/auth/logout", api.requireAuth(api.logout))
 
+	// ---- картинки ----
+	mux.HandleFunc("POST /api/admin/uploads", api.requireAuth(api.adminUpload))
+	mux.Handle("GET /uploads/", uploadsHandler(uploadsDir))
+
 	// ---- админские: товары ----
 	mux.HandleFunc("GET /api/admin/products", api.requireAuth(api.adminListProducts))
+	mux.HandleFunc("GET /api/admin/products/{id}", api.requireAuth(api.adminGetProduct))
 	mux.HandleFunc("POST /api/admin/products", api.requireAuth(api.adminCreateProduct))
 	mux.HandleFunc("PUT /api/admin/products/{id}", api.requireAuth(api.adminUpdateProduct))
 	mux.HandleFunc("DELETE /api/admin/products/{id}", api.requireAuth(api.adminDeleteProduct))

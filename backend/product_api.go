@@ -205,6 +205,21 @@ func (a *API) adminListProducts(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// GET /api/admin/products/{id}
+func (a *API) adminGetProduct(w http.ResponseWriter, r *http.Request) {
+	p, found, err := a.products.Get(r.Context(), r.PathValue("id"))
+	if err != nil {
+		log.Printf("admin get product error: %v", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	if !found {
+		writeError(w, http.StatusNotFound, "product not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, toAdmin(p))
+}
+
 // POST /api/admin/products
 func (a *API) adminCreateProduct(w http.ResponseWriter, r *http.Request) {
 	var in productInput
@@ -238,7 +253,10 @@ func (a *API) adminUpdateProduct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	p, found, err := a.products.Update(r.Context(), r.PathValue("id"), data)
+	id := r.PathValue("id")
+
+	// читаем старый товар, чтобы знать, какую картинку он использовал
+	old, found, err := a.products.Get(r.Context(), id)
 	if err != nil {
 		log.Printf("update product error: %v", err)
 		writeError(w, http.StatusInternalServerError, "internal error")
@@ -248,12 +266,42 @@ func (a *API) adminUpdateProduct(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "product not found")
 		return
 	}
+
+	p, found, err := a.products.Update(r.Context(), id, data)
+	if err != nil {
+		log.Printf("update product error: %v", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	if !found {
+		writeError(w, http.StatusNotFound, "product not found")
+		return
+	}
+
+	// картинку заменили: старый файл больше не нужен
+	if old.ImageURL != p.ImageURL {
+		a.removeImage(r.Context(), old.ImageURL)
+	}
 	writeJSON(w, http.StatusOK, toAdmin(p))
 }
 
 // DELETE /api/admin/products/{id}
 func (a *API) adminDeleteProduct(w http.ResponseWriter, r *http.Request) {
-	deleted, err := a.products.Delete(r.Context(), r.PathValue("id"))
+	id := r.PathValue("id")
+
+	// читаем товар до удаления, чтобы потом убрать его картинку
+	old, found, err := a.products.Get(r.Context(), id)
+	if err != nil {
+		log.Printf("delete product error: %v", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	if !found {
+		writeError(w, http.StatusNotFound, "product not found")
+		return
+	}
+
+	deleted, err := a.products.Delete(r.Context(), id)
 	if err != nil {
 		log.Printf("delete product error: %v", err)
 		writeError(w, http.StatusInternalServerError, "internal error")
@@ -263,5 +311,7 @@ func (a *API) adminDeleteProduct(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "product not found")
 		return
 	}
+
+	a.removeImage(r.Context(), old.ImageURL)
 	w.WriteHeader(http.StatusNoContent)
 }

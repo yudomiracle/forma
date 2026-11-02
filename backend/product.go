@@ -143,6 +143,27 @@ func (s *ProductStore) GetActive(ctx context.Context, id string) (Product, bool,
 	return p, true, nil
 }
 
+// Get возвращает один товар независимо от статуса (для админки).
+func (s *ProductStore) Get(ctx context.Context, id string) (Product, bool, error) {
+	p, err := scanProduct(s.db.QueryRow(ctx,
+		`SELECT `+productCols+` FROM products WHERE id = $1::uuid`, id))
+	if isNotFound(err) {
+		return Product{}, false, nil
+	}
+	if err != nil {
+		return Product{}, false, err
+	}
+	return p, true, nil
+}
+
+// ImageInUse говорит, ссылается ли какой-нибудь товар на эту картинку.
+func (s *ProductStore) ImageInUse(ctx context.Context, imageURL string) (bool, error) {
+	var used bool
+	err := s.db.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM products WHERE image_url = $1)`, imageURL).Scan(&used)
+	return used, err
+}
+
 // AdminList возвращает страницу товаров для админки и общее количество.
 // status: all, active или hidden.
 func (s *ProductStore) AdminList(ctx context.Context, search, status string, page int) ([]Product, int, error) {

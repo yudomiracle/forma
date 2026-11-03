@@ -38,6 +38,7 @@ func main() {
 	api := &API{
 		uploadsDir: uploadsDir,
 		products:   NewProductStore(pool),
+		categories: NewCategoryStore(pool),
 		orders:     NewOrderStore(pool),
 		admins:     NewAdminStore(pool),
 		notifier:   NewNotifier(),
@@ -61,6 +62,7 @@ func main() {
 	// ---- публичные ----
 	mux.HandleFunc("GET /api/products", api.listProducts)
 	mux.HandleFunc("GET /api/products/{id}", api.getProduct)
+	mux.HandleFunc("GET /api/categories", api.listCategories)
 	mux.HandleFunc("POST /api/orders", orderLimiter.wrap(api.createOrder))
 
 	// ---- вход и выход админа ----
@@ -77,6 +79,13 @@ func main() {
 	mux.HandleFunc("POST /api/admin/products", api.requireAuth(api.adminCreateProduct))
 	mux.HandleFunc("PUT /api/admin/products/{id}", api.requireAuth(api.adminUpdateProduct))
 	mux.HandleFunc("DELETE /api/admin/products/{id}", api.requireAuth(api.adminDeleteProduct))
+
+	// ---- админские: категории ----
+	mux.HandleFunc("GET /api/admin/categories", api.requireAuth(api.adminListCategories))
+	mux.HandleFunc("GET /api/admin/categories/{id}", api.requireAuth(api.adminGetCategory))
+	mux.HandleFunc("POST /api/admin/categories", api.requireAuth(api.adminCreateCategory))
+	mux.HandleFunc("PUT /api/admin/categories/{id}", api.requireAuth(api.adminUpdateCategory))
+	mux.HandleFunc("DELETE /api/admin/categories/{id}", api.requireAuth(api.adminDeleteCategory))
 
 	// ---- админские: заявки ----
 	mux.HandleFunc("GET /api/admin/orders", api.requireAuth(api.adminListOrders))

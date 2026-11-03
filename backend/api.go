@@ -3,11 +3,12 @@ package main
 // API собирает все хранилища в одном месте.
 // Обработчики это методы API, поэтому у каждого есть доступ к данным.
 type API struct {
-	products  *ProductStore
-	orders    *OrderStore
-	admins    *AdminStore
-	notifier  *Notifier
-	jwtSecret []byte
+	products   *ProductStore
+	categories *CategoryStore
+	orders     *OrderStore
+	admins     *AdminStore
+	notifier   *Notifier
+	jwtSecret  []byte
 
 	uploadsDir string // папка с загруженными картинками
 }

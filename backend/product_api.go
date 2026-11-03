@@ -19,16 +19,26 @@ type publicProduct struct {
 	Description string `json:"description"`
 	Price       int    `json:"price"`
 	ImageURL    string `json:"image_url"`
+
+	Category *publicCategory `json:"category"`
 }
 
-func toPublic(p Product, lang string) publicProduct {
-	return publicProduct{
+// toPublic собирает публичный товар. Категория показывается, только если она активна.
+func toPublic(p Product, lang string, cats map[string]Category) publicProduct {
+	pub := publicProduct{
 		ID:          p.ID,
 		Name:        p.Name.In(lang),
 		Description: p.Description.In(lang),
 		Price:       p.Price,
 		ImageURL:    p.ImageURL,
 	}
+	if p.CategoryID != nil {
+		if c, ok := cats[*p.CategoryID]; ok {
+			cat := toPublicCategory(c, lang)
+			pub.Category = &cat
+		}
+	}
+	return pub
 }
 
 // requestLang читает ?lang=, а при неизвестном значении возвращает ru.
@@ -44,16 +54,22 @@ func requestLang(r *http.Request) string {
 func (a *API) listProducts(w http.ResponseWriter, r *http.Request) {
 	lang := requestLang(r)
 
-	products, err := a.products.ListActive(r.Context())
+	products, err := a.products.ListActive(r.Context(), r.URL.Query().Get("category"))
 	if err != nil {
 		log.Printf("list products error: %v", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	cats, err := a.categories.ActiveMap(r.Context())
+	if err != nil {
+		log.Printf("list products: categories error: %v", err)
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
 
 	out := make([]publicProduct, 0, len(products))
 	for _, p := range products {
-		out = append(out, toPublic(p, lang))
+		out = append(out, toPublic(p, lang, cats))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -72,7 +88,13 @@ func (a *API) getProduct(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "product not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, toPublic(p, lang))
+	cats, err := a.categories.ActiveMap(r.Context())
+	if err != nil {
+		log.Printf("get product: categories error: %v", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	writeJSON(w, http.StatusOK, toPublic(p, lang, cats))
 }
 
 // ---------- админские ----------
@@ -101,38 +123,41 @@ type productInput struct {
 	ImageURL    string    `json:"image_url"`
 	IsActive    *bool     `json:"is_active"`
 	SortOrder   int       `json:"sort_order"`
+	CategoryID  *string   `json:"category_id"`
+}
+
+// checkLocalized проверяет переводимое поле: известные языки, длина, обязательный русский.
+// Ошибки записывает в fields под ключами вида "name.ru". Возвращает очищенный текст.
+func checkLocalized(fields map[string]string, field string, m Localized, max int) Localized {
+	clean := Localized{}
+	for k, v := range m {
+		if !validLang(k) {
+			fields[field+"."+k] = "invalid_format"
+			continue
+		}
+		v = strings.TrimSpace(v)
+		if utf8.RuneCountInString(v) > max {
+			fields[field+"."+k] = "too_long"
+			continue
+		}
+		if v != "" {
+			clean[k] = v
+		}
+	}
+	if clean["ru"] == "" {
+		if _, bad := fields[field+".ru"]; !bad {
+			fields[field+".ru"] = "required"
+		}
+	}
+	return clean
 }
 
 // validate проверяет данные. Если есть ошибки, возвращает карту поле -> код причины.
 func (in productInput) validate() (productData, map[string]string) {
 	fields := map[string]string{}
 
-	checkLoc := func(field string, m Localized, max int) Localized {
-		clean := Localized{}
-		for k, v := range m {
-			if !validLang(k) {
-				fields[field+"."+k] = "invalid_format"
-				continue
-			}
-			v = strings.TrimSpace(v)
-			if utf8.RuneCountInString(v) > max {
-				fields[field+"."+k] = "too_long"
-				continue
-			}
-			if v != "" {
-				clean[k] = v
-			}
-		}
-		if clean["ru"] == "" {
-			if _, bad := fields[field+".ru"]; !bad {
-				fields[field+".ru"] = "required"
-			}
-		}
-		return clean
-	}
-
-	name := checkLoc("name", in.Name, 150)
-	desc := checkLoc("description", in.Description, 1000)
+	name := checkLocalized(fields, "name", in.Name, 150)
+	desc := checkLocalized(fields, "description", in.Description, 1000)
 
 	price := 0
 	switch {
@@ -156,6 +181,14 @@ func (in productInput) validate() (productData, map[string]string) {
 		active = *in.IsActive
 	}
 
+	// пустая строка или null значит "без категории"
+	var categoryID *string
+	if in.CategoryID != nil {
+		if v := strings.TrimSpace(*in.CategoryID); v != "" {
+			categoryID = &v
+		}
+	}
+
 	return productData{
 		Name:        name,
 		Description: desc,
@@ -163,6 +196,7 @@ func (in productInput) validate() (productData, map[string]string) {
 		ImageURL:    image,
 		IsActive:    active,
 		SortOrder:   in.SortOrder,
+		CategoryID:  categoryID,
 	}, fields
 }
 
@@ -184,9 +218,16 @@ func (a *API) adminListProducts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// category_id: пусто (все), none (без категории) или UUID
+	categoryID := q.Get("category_id")
+	if categoryID != "" && categoryID != "none" && !uuidRe.MatchString(categoryID) {
+		writeValidation(w, map[string]string{"category_id": "invalid_format"})
+		return
+	}
+
 	search := strings.TrimSpace(q.Get("search"))
 
-	items, total, err := a.products.AdminList(r.Context(), search, status, page)
+	items, total, err := a.products.AdminList(r.Context(), search, status, categoryID, page)
 	if err != nil {
 		log.Printf("admin list products error: %v", err)
 		writeError(w, http.StatusInternalServerError, "internal error")
@@ -232,6 +273,10 @@ func (a *API) adminCreateProduct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !a.checkCategory(w, r, data.CategoryID) {
+		return
+	}
+
 	p, err := a.products.Create(r.Context(), data)
 	if err != nil {
 		log.Printf("create product error: %v", err)
@@ -250,6 +295,10 @@ func (a *API) adminUpdateProduct(w http.ResponseWriter, r *http.Request) {
 	data, fields := in.validate()
 	if len(fields) > 0 {
 		writeValidation(w, fields)
+		return
+	}
+
+	if !a.checkCategory(w, r, data.CategoryID) {
 		return
 	}
 

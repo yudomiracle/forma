@@ -1,8 +1,9 @@
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import AdminProducts from './pages/AdminProducts.vue'
-import { adminLogout } from './api'
+import AdminOrders from './pages/AdminOrders.vue'
+import { adminLogout, adminRequest } from './api'
 
 type Section =
   | 'overview'
@@ -11,12 +12,17 @@ type Section =
   | 'partners'
   | 'content'
 
+interface OrdersCountResponse {
+  new_count: number
+}
+
 const emit = defineEmits<{
   logout: []
 }>()
 
 const activeSection = ref<Section>('overview')
 const mobileMenuOpen = ref(false)
+const newOrdersCount = ref(0)
 
 const menuItems: {
   id: Section
@@ -30,59 +36,32 @@ const menuItems: {
   { id: 'content', label: 'Контент сайта', icon: 'bi-file-text' }
 ]
 
-const currentTitle = computed(() => {
-  return menuItems.find(
-    item => item.id === activeSection.value
-  )?.label ?? 'Обзор'
-})
+const currentTitle = computed(() =>
+  menuItems.find(item => item.id === activeSection.value)?.label ?? 'Обзор'
+)
 
-function navigate(section: Section) {
-  activeSection.value = section
-  mobileMenuOpen.value = false
-}
-
-async function logout() {
-  if (!window.confirm('Вы хотите выйти из админки FORMA?')) {
-    return
-  }
-
-  try {
-    await adminLogout()
-  } catch (error) {
-    console.error('Ошибка выхода:', error)
-  } finally {
-    emit('logout')
-  }
-}
-
-const stats = [
-  {
-    label: 'Новые заявки',
-    value: '12',
-    icon: 'bi-envelope',
-    change: '+12%'
-  },
+const demoStats = [
   {
     label: 'Товаров в каталоге',
     value: '48',
     icon: 'bi-box-seam',
-    change: '+4'
+    change: 'Демонстрация'
   },
   {
     label: 'Выручка',
     value: '4,8 млн ₸',
     icon: 'bi-cash-stack',
-    change: '+18%'
+    change: 'Демонстрация'
   },
   {
     label: 'Конверсия',
     value: '8,4%',
     icon: 'bi-graph-up-arrow',
-    change: '+2,1%'
+    change: 'Демонстрация'
   }
 ]
 
-const orders = [
+const demoOrders = [
   {
     id: '#0123',
     name: 'Айгерим Садыкова',
@@ -106,7 +85,7 @@ const orders = [
   }
 ]
 
-const activities = [
+const demoActivities = [
   'Получена новая заявка',
   'Добавлен товар в каталог',
   'Обновлена информация о товаре',
@@ -118,19 +97,60 @@ const chartValues = [
   37, 51, 47, 62, 59, 72
 ]
 
-const chartPoints = computed(() => {
-  return chartValues.map((value, index) => {
+const chartPoints = computed(() =>
+  chartValues.map((value, index) => {
     const x = 30 + index * 53
     const y = 185 - value * 2
-
     return `${x},${y}`
   }).join(' ')
+)
+
+onMounted(() => {
+  void refreshNewOrdersCount()
 })
+
+async function refreshNewOrdersCount() {
+  try {
+    const response = await adminRequest<OrdersCountResponse>(
+      '/orders?page=1'
+    )
+
+    newOrdersCount.value = response.new_count
+  } catch (error) {
+    console.error('Не удалось загрузить счётчик заявок:', error)
+  }
+}
+
+function handleNewCountChange(count: number) {
+  newOrdersCount.value = count
+}
+
+function navigate(section: Section) {
+  activeSection.value = section
+  mobileMenuOpen.value = false
+
+  if (section === 'overview') {
+    void refreshNewOrdersCount()
+  }
+}
+
+async function logout() {
+  if (!window.confirm('Выйти из админки FORMA?')) {
+    return
+  }
+
+  try {
+    await adminLogout()
+  } catch (error) {
+    console.error('Ошибка выхода:', error)
+  } finally {
+    emit('logout')
+  }
+}
 </script>
 
 <template>
   <div class="admin-layout">
-    <!-- Боковое меню -->
     <aside
       class="sidebar"
       :class="{ open: mobileMenuOpen }"
@@ -155,10 +175,16 @@ const chartPoints = computed(() => {
         >
           <i :class="['bi', item.icon]"></i>
           <span>{{ item.label }}</span>
+
+          <span
+            v-if="item.id === 'orders' && newOrdersCount > 0"
+            class="menu-count"
+          >
+            {{ newOrdersCount }}
+          </span>
         </button>
       </nav>
 
-      <!-- Нижняя часть меню -->
       <div class="sidebar-bottom">
         <div class="admin-profile">
           <div class="avatar">A</div>
@@ -169,7 +195,6 @@ const chartPoints = computed(() => {
           </div>
         </div>
 
-        <!-- КНОПКА ВЫХОДА -->
         <button
           type="button"
           class="logout-btn"
@@ -181,14 +206,12 @@ const chartPoints = computed(() => {
       </div>
     </aside>
 
-    <!-- Затемнение на мобильном -->
     <div
       v-if="mobileMenuOpen"
       class="mobile-overlay"
       @click="mobileMenuOpen = false"
     ></div>
 
-    <!-- Основная область -->
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-left">
@@ -216,9 +239,7 @@ const chartPoints = computed(() => {
         <div class="page-heading">
           <div>
             <h1>{{ currentTitle }}</h1>
-            <p>
-              Управление интернет-каталогом FORMA
-            </p>
+            <p>Управление интернет-каталогом FORMA</p>
           </div>
 
           <button
@@ -232,16 +253,32 @@ const chartPoints = computed(() => {
           </button>
         </div>
 
-        <!-- Главная страница -->
+        <!-- Dashboard -->
         <template v-if="activeSection === 'overview'">
           <div class="demo-notice">
-            Демонстрационные показатели.
-            Реальную аналитику подключим через API.
+            На главной странице график, выручка, конверсия
+            и последние заявки пока демонстрационные.
+            Реальные заявки находятся в разделе «Заявки».
           </div>
 
           <section class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-top">
+                <span>Новые заявки</span>
+                <i class="bi bi-envelope"></i>
+              </div>
+
+              <div class="stat-value">
+                {{ newOrdersCount }}
+              </div>
+
+              <div class="real-data-label">
+                Данные из PostgreSQL
+              </div>
+            </div>
+
             <div
-              v-for="stat in stats"
+              v-for="stat in demoStats"
               :key="stat.label"
               class="stat-card"
             >
@@ -254,7 +291,7 @@ const chartPoints = computed(() => {
                 {{ stat.value }}
               </div>
 
-              <div class="stat-change">
+              <div class="demo-label">
                 {{ stat.change }}
               </div>
             </div>
@@ -264,7 +301,7 @@ const chartPoints = computed(() => {
             <div class="panel chart-panel">
               <div class="panel-heading">
                 <h2>Динамика заявок</h2>
-                <span>Последние 12 месяцев</span>
+                <span>Демо-график</span>
               </div>
 
               <svg
@@ -272,7 +309,7 @@ const chartPoints = computed(() => {
                 viewBox="0 0 650 220"
                 preserveAspectRatio="none"
                 role="img"
-                aria-label="Демонстрационный график заявок"
+                aria-label="Демонстрационная динамика заявок"
               >
                 <line
                   v-for="y in [45, 90, 135, 180]"
@@ -308,10 +345,11 @@ const chartPoints = computed(() => {
             <div class="panel activity-panel">
               <div class="panel-heading">
                 <h2>Активность</h2>
+                <span>Демо</span>
               </div>
 
               <div
-                v-for="(activity, index) in activities"
+                v-for="(activity, index) in demoActivities"
                 :key="index"
                 class="activity-item"
               >
@@ -323,14 +361,14 @@ const chartPoints = computed(() => {
 
           <section class="panel orders-panel">
             <div class="panel-heading">
-              <h2>Последние заявки</h2>
+              <h2>Последние заявки (демо)</h2>
 
               <button
                 type="button"
                 class="text-button"
                 @click="navigate('orders')"
               >
-                Смотреть все
+                Реальные заявки
               </button>
             </div>
 
@@ -348,7 +386,7 @@ const chartPoints = computed(() => {
 
                 <tbody>
                   <tr
-                    v-for="order in orders"
+                    v-for="order in demoOrders"
                     :key="order.id"
                   >
                     <td>{{ order.id }}</td>
@@ -367,25 +405,29 @@ const chartPoints = computed(() => {
           </section>
         </template>
 
-        <!-- Товары -->
+        <!-- Реальные товары -->
         <AdminProducts
           v-else-if="activeSection === 'products'"
         />
 
-        <!-- Остальные страницы -->
+        <!-- Реальные заявки -->
+        <AdminOrders
+          v-else-if="activeSection === 'orders'"
+          @new-count-change="handleNewCountChange"
+        />
+
+        <!-- Будущие разделы -->
         <section
           v-else
           class="panel placeholder-page"
         >
           <i class="bi bi-tools"></i>
 
-          <h2>
-            Раздел «{{ currentTitle }}»
-          </h2>
+          <h2>Раздел «{{ currentTitle }}»</h2>
 
           <p>
-            Подключим этот раздел к Go API
-            на следующем этапе.
+            Подключим его после завершения
+            следующего этапа API.
           </p>
         </section>
       </main>
@@ -407,19 +449,17 @@ button {
   cursor: pointer;
 }
 
-/* Sidebar */
-
 .sidebar {
   position: fixed;
   inset: 0 auto 0 0;
-  width: 235px;
-  box-sizing: border-box;
+  z-index: 30;
   display: flex;
   flex-direction: column;
+  width: 235px;
+  box-sizing: border-box;
   padding: 25px 15px;
   background: #202622;
   color: white;
-  z-index: 30;
 }
 
 .sidebar-brand {
@@ -434,14 +474,13 @@ button {
 }
 
 .brand-icon {
-  width: 38px;
-  height: 38px;
   display: grid;
   place-items: center;
+  width: 38px;
+  height: 38px;
   background: #bd603b;
   border-radius: 10px;
   font-size: 23px;
-  font-weight: 800;
 }
 
 .menu-label {
@@ -487,12 +526,24 @@ button {
   font-weight: 600;
 }
 
-/* Нижняя часть sidebar */
+.menu-count {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #f3d3c6;
+  color: #8b3c26;
+  font-size: 10px;
+  font-weight: 800;
+}
 
 .sidebar-bottom {
   margin-top: auto;
-  border-top: 1px solid #394039;
   padding-top: 20px;
+  border-top: 1px solid #394039;
 }
 
 .admin-profile {
@@ -504,10 +555,10 @@ button {
 
 .avatar,
 .topbar-avatar {
-  width: 38px;
-  height: 38px;
   display: grid;
   place-items: center;
+  width: 38px;
+  height: 38px;
   flex-shrink: 0;
   border-radius: 50%;
   background: #e5c7b8;
@@ -544,29 +595,23 @@ button {
   font-size: 13px;
 }
 
-.logout-btn i {
-  font-size: 18px;
-}
-
 .logout-btn:hover {
   background: #39342e;
   color: white;
 }
 
-/* Main */
-
 .main-area {
   width: calc(100% - 235px);
-  margin-left: 235px;
   min-width: 0;
+  margin-left: 235px;
 }
 
 .topbar {
-  height: 73px;
-  box-sizing: border-box;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  height: 73px;
+  box-sizing: border-box;
   padding: 0 32px;
   background: white;
   border-bottom: 1px solid #e9e6e0;
@@ -579,13 +624,9 @@ button {
   gap: 14px;
 }
 
-.topbar-title {
-  font-size: 13px;
-  font-weight: 600;
-}
-
+.topbar-title,
 .admin-name {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -597,9 +638,9 @@ button {
 }
 
 .dashboard {
-  padding: 32px;
   max-width: 1500px;
   margin: 0 auto;
+  padding: 32px;
 }
 
 .page-heading {
@@ -635,15 +676,13 @@ button {
 }
 
 .demo-notice {
-  padding: 11px 14px;
+  padding: 12px 14px;
   margin-bottom: 20px;
   border-radius: 8px;
   background: #fff9e9;
   color: #927344;
   font-size: 12px;
 }
-
-/* Statistics */
 
 .stats-grid {
   display: grid;
@@ -679,10 +718,18 @@ button {
   font-weight: 800;
 }
 
-.stat-change {
+.real-data-label,
+.demo-label {
   margin-top: 9px;
-  color: #388e5c;
   font-size: 11px;
+}
+
+.real-data-label {
+  color: #388e5c;
+}
+
+.demo-label {
+  color: #9b8d77;
 }
 
 .panel {
@@ -765,8 +812,8 @@ button {
 
 table {
   width: 100%;
-  border-collapse: collapse;
   min-width: 650px;
+  border-collapse: collapse;
   text-align: left;
 }
 
@@ -784,6 +831,7 @@ th {
 }
 
 .order-status {
+  display: inline-block;
   padding: 6px 10px;
   border-radius: 20px;
   background: #f8eee7;
@@ -797,12 +845,8 @@ th {
 }
 
 .placeholder-page > i {
-  font-size: 40px;
   color: #bd603b;
-}
-
-.placeholder-page h2 {
-  margin-top: 17px;
+  font-size: 40px;
 }
 
 .placeholder-page p {
@@ -813,8 +857,6 @@ th {
 .mobile-overlay {
   display: none;
 }
-
-/* Tablet */
 
 @media (max-width: 1100px) {
   .stats-grid {
@@ -829,8 +871,6 @@ th {
     padding: 24px;
   }
 }
-
-/* Mobile */
 
 @media (max-width: 700px) {
   .sidebar {

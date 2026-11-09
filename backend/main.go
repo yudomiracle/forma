@@ -27,6 +27,14 @@ func main() {
 	defer pool.Close()
 	log.Println("database connected")
 
+	// применяем новые SQL-миграции (папка migrations/)
+	mctx, mcancel := context.WithTimeout(context.Background(), time.Minute)
+	err = runMigrations(mctx, pool)
+	mcancel()
+	if err != nil {
+		log.Fatalf("migrations: %v", err)
+	}
+
 	uploadsDir := os.Getenv("UPLOADS_DIR")
 	if uploadsDir == "" {
 		uploadsDir = "uploads"

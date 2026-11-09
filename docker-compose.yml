@@ -7,6 +7,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-forma_dev_password}
       POSTGRES_DB: forma
     ports:
+      # доступен только с этого компьютера (для pgAdmin); на сервере эту строку лучше убрать
       - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -16,5 +17,37 @@ services:
       timeout: 3s
       retries: 10
 
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # внутри сети Docker база доступна по имени сервиса db и порту 5432
+      DATABASE_URL: postgres://forma:${POSTGRES_PASSWORD:-forma_dev_password}@db:5432/forma
+      JWT_SECRET: ${JWT_SECRET:?Задайте JWT_SECRET в файле .env (openssl rand -hex 32)}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Задайте ADMIN_EMAIL в файле .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Задайте ADMIN_PASSWORD в файле .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      ADMIN_BASE_URL: ${ADMIN_BASE_URL:-}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      UPLOADS_DIR: /app/uploads
+    ports:
+      - "8080:8080"
+    volumes:
+      - uploads:/app/uploads
+
+  # Frontend (сайт и админка) добавляется сюда, когда у него появится Dockerfile:
+  # frontend:
+  #   build: ./frontend
+  #   depends_on:
+  #     - backend
+  #   ports:
+  #     - "5173:80"
+
 volumes:
   pgdata:
+  uploads:

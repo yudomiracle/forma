@@ -13,15 +13,18 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 // Notifier отправляет сообщения о новых заявках в Telegram.
 type Notifier struct {
-	token    string
-	chatIDs  []string
-	adminURL string
-	client   *http.Client
+	token         string
+	chatIDs       []string
+	adminURL      string
+	client        *http.Client
+	mu            sync.Mutex
+	lastSuccessAt *time.Time
 }
 
 // NewNotifier читает настройки из окружения:
@@ -43,6 +46,127 @@ func NewNotifier() *Notifier {
 // Enabled: уведомления настроены (есть токен и хотя бы один чат).
 func (n *Notifier) Enabled() bool {
 	return n.token != "" && len(n.chatIDs) > 0
+}
+
+var (
+	errTelegramNotConfigured = errors.New("telegram is not configured")
+	errTelegramRejected      = errors.New("telegram rejected the request")
+)
+
+type telegramGetMeResponse struct {
+	OK          bool   `json:"ok"`
+	Description string `json:"description"`
+
+	Result struct {
+		FirstName string `json:"first_name"`
+		Username  string `json:"username"`
+	} `json:"result"`
+}
+
+// CheckStatus проверяет подключение к Telegram через getMe.
+func (n *Notifier) CheckStatus(ctx context.Context) (string, error) {
+	if !n.Enabled() {
+		return "", errTelegramNotConfigured
+	}
+
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		"https://api.telegram.org/bot"+n.token+"/getMe",
+		nil,
+	)
+	if err != nil {
+		return "", err
+	}
+
+	resp, err := n.client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	var result telegramGetMeResponse
+
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return "", err
+	}
+
+	if resp.StatusCode != http.StatusOK || !result.OK {
+		return "", fmt.Errorf(
+			"%w: %s",
+			errTelegramRejected,
+			result.Description,
+		)
+	}
+
+	botName := result.Result.FirstName
+
+	if botName == "" {
+		botName = result.Result.Username
+	}
+
+	now := time.Now().UTC()
+
+	n.mu.Lock()
+	n.lastSuccessAt = &now
+	n.mu.Unlock()
+
+	return botName, nil
+}
+
+// LastSuccessAt возвращает время последней успешной проверки.
+func (n *Notifier) LastSuccessAt() *time.Time {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	if n.lastSuccessAt == nil {
+		return nil
+	}
+
+	t := *n.lastSuccessAt
+	return &t
+}
+
+// GET /api/admin/integrations/telegram/status
+func (a *API) adminTelegramStatus(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+
+	botName, err := a.notifier.CheckStatus(ctx)
+
+	lastSuccess := a.notifier.LastSuccessAt()
+
+	if err != nil {
+		connected := false
+
+		response := map[string]any{
+			"connected":       &connected,
+			"bot_name":        nil,
+			"last_success_at": lastSuccess,
+			"last_error":      safeErr(err),
+		}
+
+		if errors.Is(err, errTelegramNotConfigured) ||
+			errors.Is(err, errTelegramRejected) {
+			writeJSON(w, http.StatusOK, response)
+			return
+		}
+
+		// Проверить Telegram не удалось.
+		response["connected"] = nil
+
+		writeJSON(w, http.StatusServiceUnavailable, response)
+		return
+	}
+
+	connected := true
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"connected":       &connected,
+		"bot_name":        botName,
+		"last_success_at": lastSuccess,
+		"last_error":      nil,
+	})
 }
 
 // safeErr возвращает текст ошибки без адреса запроса:

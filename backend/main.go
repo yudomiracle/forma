@@ -95,6 +95,9 @@ func main() {
 	mux.HandleFunc("PUT /api/admin/categories/{id}", api.requireAuth(api.adminUpdateCategory))
 	mux.HandleFunc("DELETE /api/admin/categories/{id}", api.requireAuth(api.adminDeleteCategory))
 
+	// ---- админские: интеграции ----
+	mux.HandleFunc("GET /api/admin/integrations/telegram/status", api.requireAuth(api.adminTelegramStatus))
+
 	// ---- админские: заявки ----
 	mux.HandleFunc("GET /api/admin/orders", api.requireAuth(api.adminListOrders))
 	mux.HandleFunc("GET /api/admin/orders/{id}", api.requireAuth(api.adminGetOrder))

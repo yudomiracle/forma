@@ -140,6 +140,8 @@ gofmt -w . && go vet ./... && go build .
 
 Полное описание: `docs/api-contract.md`. Коротко:
 
+Готовая коллекция запросов для Postman: docs/forma.postman_collection.json (Import, затем заполнить adminEmail и adminPassword в переменных коллекции).
+
 | Что | Адрес |
 |---|---|
 | каталог | `GET /api/products?lang=ru&category=slug` |

@@ -1,4 +1,3 @@
-
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import {
@@ -71,6 +70,13 @@ function emptyProduct(): ProductPayload {
 }
 
 const products = ref<Product[]>([])
+const activeCount = ref<number | null>(null)
+const hiddenCount = ref<number | null>(null)
+const allCount = ref<number | null>(null)
+const selectedTab = ref<'all' | 'active' | 'hidden'>('all')
+const checkedIds = ref<string[]>([])
+const productStatsLoading = ref(false)
+
 const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
@@ -111,7 +117,66 @@ const pageEnd = computed(() =>
 
 onMounted(() => {
   void loadProducts()
+  void loadCounts()
 })
+
+async function loadCounts() {
+  productStatsLoading.value = true
+  try {
+    const [all, active, hidden] = await Promise.all([
+      adminRequest<ProductList>('/products?page=1&status=all'),
+      adminRequest<ProductList>('/products?page=1&status=active'),
+      adminRequest<ProductList>('/products?page=1&status=hidden')
+    ])
+    allCount.value = all.total
+    activeCount.value = active.total
+    hiddenCount.value = hidden.total
+  } catch (error) {
+    console.warn('Не удалось получить счётчики товаров:', error)
+  } finally {
+    productStatsLoading.value = false
+  }
+}
+
+function chooseTab(tab: 'all' | 'active' | 'hidden') {
+  selectedTab.value = tab
+  statusFilter.value = tab
+  page.value = 1
+  void loadProducts()
+}
+
+function toggleChecked(id: string) {
+  checkedIds.value = checkedIds.value.includes(id)
+    ? checkedIds.value.filter(value => value !== id)
+    : [...checkedIds.value, id]
+}
+
+function toggleVisibleChecked() {
+  const ids = products.value.map(product => product.id)
+  if (ids.every(id => checkedIds.value.includes(id))) {
+    checkedIds.value = checkedIds.value.filter(id => !ids.includes(id))
+  } else {
+    checkedIds.value = [...new Set([...checkedIds.value, ...ids])]
+  }
+}
+
+function exportProductsCSV() {
+  const cells = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`
+  const rows = [
+    ['ID', 'Название', 'Цена', 'Статус', 'Изображение'],
+    ...products.value.map(product => [
+      product.id, product.name.ru, product.price,
+      product.is_active ? 'Активен' : 'Скрыт', product.image_url
+    ])
+  ]
+  const csv = '\uFEFF' + rows.map(row => row.map(cells).join(';')).join('\r\n')
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'forma-products.csv'
+  link.click()
+  URL.revokeObjectURL(url)
+}
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error
@@ -218,6 +283,7 @@ async function loadProducts() {
     total.value = result.total
     page.value = result.page
     pageSize.value = result.page_size
+    checkedIds.value = []
   } catch (error) {
     errorMessage.value =
       'Не удалось загрузить товары: ' + getErrorMessage(error)
@@ -227,6 +293,7 @@ async function loadProducts() {
 }
 
 function applyFilters() {
+  selectedTab.value = statusFilter.value
   page.value = 1
   void loadProducts()
 }
@@ -493,6 +560,7 @@ async function saveProduct() {
     statusFilter.value = 'all'
 
     await loadProducts()
+    await loadCounts()
   } catch (error) {
     formError.value =
       'Не удалось сохранить товар: ' + getErrorMessage(error)
@@ -516,6 +584,7 @@ async function deleteProduct(product: Product) {
 
     successMessage.value = 'Товар удалён.'
     await loadProducts()
+    await loadCounts()
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
   } finally {
@@ -559,6 +628,7 @@ async function toggleStatus(product: Product) {
       : 'Товар скрыт.'
 
     await loadProducts()
+    await loadCounts()
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
   } finally {
@@ -578,180 +648,58 @@ function onImageError(event: Event) {
 
 <template>
   <section class="admin-products">
-    <div class="toolbar">
-      <form class="filters" @submit.prevent="applyFilters">
-        <input
-          v-model="search"
-          type="search"
-          placeholder="Поиск товаров..."
-        />
-
-        <select v-model="statusFilter" @change="applyFilters">
-          <option value="all">Все товары</option>
-          <option value="active">Активные</option>
-          <option value="hidden">Скрытые</option>
-        </select>
-
-        <button type="submit" class="secondary-btn">
-          Найти
-        </button>
-      </form>
-
-      <button
-        type="button"
-        class="primary-btn"
-        @click="openCreate"
-      >
-        <i class="bi bi-plus-lg"></i>
-        Добавить товар
-      </button>
+    <div class="products-top-actions">
+      <span class="products-hint">Управляйте ассортиментом, ценами и публикацией товаров</span>
+      <div class="products-action-buttons">
+        <button type="button" class="secondary-btn" :disabled="!products.length" @click="exportProductsCSV"><i class="bi bi-download"></i> Экспорт CSV</button>
+        <button type="button" class="primary-btn" @click="openCreate"><i class="bi bi-plus-lg"></i> Добавить товар</button>
+      </div>
     </div>
-
-    <p class="info-note">
-      Каталог подключён к Go API и PostgreSQL.
-      Фотографии загружаются на сервер.
-    </p>
-
-    <p v-if="successMessage" class="success-message" role="status">
-      {{ successMessage }}
-    </p>
-
-    <p v-if="errorMessage && !modalOpen" class="error-message" role="alert">
-      {{ errorMessage }}
-    </p>
-
+    <p v-if="productStatsLoading" class="products-hint">Обновляем показатели каталога...</p>
+    <div class="product-stat-grid">
+      <div class="product-stat"><strong>{{ allCount ?? '—' }}</strong><small>Всего товаров</small></div>
+      <div class="product-stat"><strong>{{ activeCount ?? '—' }}</strong><small>Опубликованы</small></div>
+      <div class="product-stat"><strong>{{ hiddenCount ?? '—' }}</strong><small>Скрыты</small></div>
+    </div>
+    <div class="product-tabs" role="group" aria-label="Фильтр товаров">
+      <button type="button" :class="{ active: selectedTab === 'all' }" @click="chooseTab('all')">Все товары {{ allCount ?? '' }}</button>
+      <button type="button" :class="{ active: selectedTab === 'active' }" @click="chooseTab('active')">Активные {{ activeCount ?? '' }}</button>
+      <button type="button" :class="{ active: selectedTab === 'hidden' }" @click="chooseTab('hidden')">Скрытые {{ hiddenCount ?? '' }}</button>
+    </div>
+    <form class="filters" @submit.prevent="applyFilters">
+      <div class="products-search"><i class="bi bi-search"></i><input v-model="search" type="search" placeholder="Поиск по названию..." aria-label="Поиск товаров" /></div>
+      <select v-model="statusFilter" aria-label="Статус товара" @change="applyFilters"><option value="all">Все статусы</option><option value="active">Активные</option><option value="hidden">Скрытые</option></select>
+      <button type="submit" class="secondary-btn">Найти</button>
+    </form>
+    <p v-if="successMessage" class="success-message" role="status">{{ successMessage }}</p>
+    <p v-if="errorMessage && !modalOpen" class="error-message" role="alert">{{ errorMessage }}</p>
     <div class="table-container">
       <table>
-        <thead>
-          <tr>
-            <th>Товар</th>
-            <th>Цена</th>
-            <th>Переводы</th>
-            <th>Статус</th>
-            <th>Действия</th>
-          </tr>
-        </thead>
-
+        <thead><tr><th><input type="checkbox" aria-label="Выделить страницу" :checked="products.length > 0 && products.every(p => checkedIds.includes(p.id))" @change="toggleVisibleChecked" /></th><th>Товар</th><th>Цена, ₸</th><th>Переводы</th><th>Статус</th><th>Действия</th></tr></thead>
         <tbody>
-          <tr v-if="loading">
-            <td colspan="5" class="empty">Загрузка товаров...</td>
-          </tr>
-
+          <tr v-if="loading"><td colspan="6" class="empty">Загрузка товаров...</td></tr>
           <template v-else>
             <tr v-for="product in products" :key="product.id">
-              <td>
-                <div class="product-cell">
-                  <div class="product-image">
-                    <i class="bi bi-image"></i>
-
-                    <img
-                      v-if="product.image_url && product.image_url !== PLACEHOLDER"
-                      :src="product.image_url"
-                      :alt="product.name.ru"
-                      @error="onImageError"
-                    />
-                  </div>
-
-                  <div class="product-details">
-                    <strong>{{ product.name.ru }}</strong>
-                    <small>ID: {{ product.id.slice(0, 8) }}...</small>
-                  </div>
-                </div>
-              </td>
-
-              <td class="price">
-                {{ formatPrice(product.price) }}
-              </td>
-
-              <td>
-                <div class="translations">
-                  <span
-                    v-for="lang in languages"
-                    :key="lang.code"
-                    :class="{
-                      complete: Boolean(
-                        product.name[lang.code] &&
-                        product.description[lang.code]
-                      )
-                    }"
-                  >
-                    {{ lang.code.toUpperCase() }}
-                  </span>
-                </div>
-              </td>
-
-              <td>
-                <button
-                  type="button"
-                  class="status"
-                  :class="{ inactive: !product.is_active }"
-                  :disabled="actionId === product.id"
-                  @click="toggleStatus(product)"
-                >
-                  {{ product.is_active ? 'Активен' : 'Скрыт' }}
-                </button>
-              </td>
-
-              <td>
-                <div class="actions">
-                  <button
-                    type="button"
-                    title="Редактировать"
-                    :disabled="actionId !== null"
-                    @click="openEdit(product)"
-                  >
-                    <i class="bi bi-pencil"></i>
-                  </button>
-
-                  <button
-                    type="button"
-                    class="delete-btn"
-                    title="Удалить"
-                    :disabled="actionId !== null"
-                    @click="deleteProduct(product)"
-                  >
-                    <i class="bi bi-trash"></i>
-                  </button>
-                </div>
-              </td>
+              <td><input type="checkbox" :checked="checkedIds.includes(product.id)" :aria-label="`Выбрать ${product.name.ru}`" @change="toggleChecked(product.id)" /></td>
+              <td><div class="product-cell"><div class="product-image"><i class="bi bi-image"></i><img v-if="product.image_url && product.image_url !== PLACEHOLDER" :src="product.image_url" :alt="product.name.ru" @error="onImageError" /></div><div class="product-details"><strong>{{ product.name.ru }}</strong><small>{{ product.id.slice(0, 8) }} · RU / KZ / EN / 中文</small></div></div></td>
+              <td class="price">{{ formatPrice(product.price) }}</td>
+              <td><div class="translations"><span v-for="lang in languages" :key="lang.code" :class="{ complete: Boolean(product.name[lang.code] && product.description[lang.code]) }">{{ lang.code.toUpperCase() }}</span></div></td>
+              <td><button type="button" class="status" :class="{ inactive: !product.is_active }" :disabled="actionId === product.id" @click="toggleStatus(product)">{{ product.is_active ? 'Активен' : 'Скрыт' }}</button></td>
+              <td><div class="actions"><button type="button" title="Редактировать" :disabled="actionId !== null" @click="openEdit(product)"><i class="bi bi-pencil"></i></button><button type="button" class="delete-btn" title="Удалить" :disabled="actionId !== null" @click="deleteProduct(product)"><i class="bi bi-trash"></i></button></div></td>
             </tr>
-
-            <tr v-if="products.length === 0">
-              <td colspan="5" class="empty">
-                Товары не найдены
-              </td>
-            </tr>
+            <tr v-if="!products.length"><td colspan="6" class="empty">Товары не найдены</td></tr>
           </template>
         </tbody>
       </table>
     </div>
-
-    <div class="pagination">
-      <span>
-        {{ pageStart }}–{{ pageEnd }} из {{ total }}
-      </span>
-
-      <div class="pagination-actions">
-        <button
-          type="button"
-          :disabled="page <= 1 || loading"
-          @click="changePage(-1)"
-        >
-          Назад
-        </button>
-
-        <span>{{ page }} / {{ totalPages }}</span>
-
-        <button
-          type="button"
-          :disabled="page >= totalPages || loading"
-          @click="changePage(1)"
-        >
-          Далее
-        </button>
-      </div>
+    <div class="mobile-products">
+      <p v-if="loading">Загрузка товаров...</p>
+      <article v-for="product in products" :key="product.id" class="mobile-product-card">
+        <div class="mobile-product-image"><img v-if="product.image_url && product.image_url !== PLACEHOLDER" :src="product.image_url" :alt="product.name.ru" @error="onImageError" /><i v-else class="bi bi-image"></i><span :class="{ inactive: !product.is_active }">{{ product.is_active ? 'Активен' : 'Скрыт' }}</span></div>
+        <div class="mobile-product-details"><strong>{{ product.name.ru }}</strong><small>{{ product.id.slice(0, 8) }}</small><div class="mobile-product-price"><b>{{ formatPrice(product.price) }}</b></div><div class="mobile-product-foot"><span>RU / KZ / EN / 中文</span><div><button type="button" @click="openEdit(product)" aria-label="Редактировать"><i class="bi bi-pencil"></i></button><button type="button" @click="toggleStatus(product)" :disabled="actionId !== null" aria-label="Изменить статус"><i class="bi bi-eye"></i></button><button type="button" @click="deleteProduct(product)" :disabled="actionId !== null" aria-label="Удалить"><i class="bi bi-trash"></i></button></div></div></div>
+      </article>
     </div>
-
+    <div class="pagination"><span>{{ pageStart }}–{{ pageEnd }} из {{ total }} товаров</span><div class="pagination-actions"><button type="button" :disabled="page <= 1 || loading" @click="changePage(-1)">Назад</button><span>{{ page }} / {{ totalPages }}</span><button type="button" :disabled="page >= totalPages || loading" @click="changePage(1)">Далее</button></div></div>
     <div
       v-if="modalOpen"
       class="modal-backdrop"
@@ -955,10 +903,7 @@ function onImageError(event: Event) {
   width: 100%;
 }
 
-button,
-input,
-select,
-textarea {
+button, input, select, textarea {
   font: inherit;
 }
 
@@ -971,17 +916,13 @@ button:disabled {
   cursor: not-allowed;
 }
 
-.toolbar,
-.filters,
-.pagination,
-.pagination-actions {
+.toolbar, .filters, .pagination, .pagination-actions {
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
-.toolbar,
-.pagination {
+.toolbar, .pagination {
   justify-content: space-between;
 }
 
@@ -989,10 +930,7 @@ button:disabled {
   margin-bottom: 16px;
 }
 
-.filters input,
-.filters select,
-.form-fields input:not([type="checkbox"]):not([type="file"]),
-.form-fields textarea {
+.filters input, .filters select, .form-fields input:not([type="checkbox"]):not([type="file"]), .form-fields textarea {
   box-sizing: border-box;
   width: 100%;
   padding: 12px;
@@ -1005,8 +943,7 @@ button:disabled {
   min-width: 200px;
 }
 
-.primary-btn,
-.secondary-btn {
+.primary-btn, .secondary-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1029,8 +966,7 @@ button:disabled {
   color: #292d29;
 }
 
-.info-note,
-.image-hint {
+.info-note, .image-hint {
   padding: 12px;
   border-radius: 8px;
   background: #f1f7f2;
@@ -1042,8 +978,7 @@ button:disabled {
   margin-bottom: 16px;
 }
 
-.success-message,
-.error-message {
+.success-message, .error-message {
   padding: 12px;
   border-radius: 8px;
   font-size: 12px;
@@ -1054,8 +989,7 @@ button:disabled {
   color: #237b49;
 }
 
-.error-message,
-.field-error {
+.error-message, .field-error {
   background: #fff0ed;
   color: #b83e30;
 }
@@ -1079,8 +1013,7 @@ table {
   text-align: left;
 }
 
-th,
-td {
+th, td {
   padding: 15px;
   border-bottom: 1px solid #efede9;
   font-size: 12px;
@@ -1120,8 +1053,7 @@ th {
   object-fit: cover;
 }
 
-.product-details strong,
-.product-details small {
+.product-details strong, .product-details small {
   display: block;
 }
 
@@ -1316,8 +1248,7 @@ th {
   font-size: 28px;
 }
 
-.upload-area small,
-.upload-area span {
+.upload-area small, .upload-area span {
   font-size: 12px;
 }
 
@@ -1375,34 +1306,288 @@ th {
 }
 
 @media (max-width: 650px) {
-  .toolbar,
-  .filters {
+  .toolbar, .filters {
     align-items: stretch;
     flex-direction: column;
   }
-
   .filters input {
     min-width: 0;
   }
-
   .form-row {
     grid-template-columns: 1fr;
   }
-
-  .modal-header,
-  .form-fields,
-  .modal-actions {
+  .modal-header, .form-fields, .modal-actions {
     padding-left: 16px;
     padding-right: 16px;
   }
-
   .language-tabs {
     padding-left: 16px;
     padding-right: 16px;
   }
-
   .modal-actions {
     flex-direction: column;
+  }
+}
+
+/* Dashboard-style catalog: preserves existing editor and API methods. */ .products-top-actions {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  margin-bottom:16px
+}
+
+.products-hint {
+  color:#90918b;
+  font-size:12px
+}
+
+.products-action-buttons {
+  display:flex;
+  gap:9px
+}
+
+.product-stat-grid {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:10px;
+  margin:18px 0
+}
+
+.product-stat {
+  padding:17px 15px;
+  background:white;
+  border:1px solid #ebe7e2;
+  border-radius:9px;
+  display:flex;
+  flex-direction:column;
+  gap:9px
+}
+
+.product-stat strong {
+  font-size:25px
+}
+
+.product-stat small {
+  color:#92928b;
+  font-size:11px
+}
+
+.product-tabs {
+  display:flex;
+  gap:25px;
+  border-bottom:1px solid #e6e2dc;
+  overflow:auto;
+  margin-bottom:14px
+}
+
+.product-tabs button {
+  border:0;
+  background:transparent;
+  padding:12px 0;
+  white-space:nowrap;
+  color:#97958f;
+  font-size:11px;
+  border-bottom:2px solid transparent
+}
+
+.product-tabs button.active {
+  border-bottom-color:#bd603b;
+  color:#252924;
+  font-weight:700
+}
+
+.products-search {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  flex:1;
+  background:#fff;
+  border:1px solid #e7e4e0;
+  border-radius:8px;
+  padding-left:12px
+}
+
+.products-search input {
+  min-width:0!important;
+  border:0!important;
+  background:transparent!important;
+  flex:1;
+  outline:0
+}
+
+.filters {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin-bottom:17px
+}
+
+.filters select {
+  min-width:140px
+}
+
+.table-container {
+  border:1px solid #eae8e2
+}
+
+.table-container th {
+  background:#f0efec;
+  font-size:10px
+}
+
+.table-container td {
+  font-size:11px
+}
+
+.product-image {
+  width:72px;
+  height:56px
+}
+
+.product-details strong {
+  font-size:12px
+}
+
+.product-details small {
+  font-size:10px
+}
+
+.mobile-products {
+  display:none
+}
+
+.mobile-product-card {
+  background:white;
+  border:1px solid #eae6df;
+  border-radius:10px;
+  overflow:hidden
+}
+
+.mobile-product-image {
+  position:relative;
+  height:150px;
+  background:#f0eee9;
+  display:grid;
+  place-items:center
+}
+
+.mobile-product-image img {
+  width:100%;
+  height:100%;
+  object-fit:cover
+}
+
+.mobile-product-image>span {
+  position:absolute;
+  left:12px;
+  top:12px;
+  background:#f7e8df;
+  color:#bd603b;
+  padding:6px 11px;
+  border-radius:5px;
+  font-size:10px
+}
+
+.mobile-product-image>span.inactive {
+  background:#eee;
+  color:#898989
+}
+
+.mobile-product-details {
+  padding:12px
+}
+
+.mobile-product-details strong,.mobile-product-details small {
+  display:block
+}
+
+.mobile-product-details strong {
+  font-size:12px
+}
+
+.mobile-product-details small {
+  font-size:10px;
+  color:#999;
+  margin:5px 0
+}
+
+.mobile-product-price {
+  padding:9px 0;
+  font-size:15px
+}
+
+.mobile-product-foot {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  border-top:1px solid #eee;
+  padding-top:9px;
+  color:#999;
+  font-size:10px
+}
+
+.mobile-product-foot button {
+  border:0;
+  background:transparent;
+  color:#7a6c61;
+  padding:6px
+}
+
+.mobile-product-foot>div {
+  display:flex
+}
+
+@media(max-width:800px) {
+  .products-top-actions {
+    flex-direction:column;
+    align-items:flex-start
+  }
+  .table-container {
+    display:none
+  }
+  .mobile-products {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:12px
+  }
+  .filters {
+    flex-wrap:wrap
+  }
+  .products-search {
+    flex:1 1 100%
+  }
+  .product-tabs {
+    gap:18px
+  }
+  .product-stat {
+    padding:12px
+  }
+  .product-stat strong {
+    font-size:21px
+  }
+}
+
+@media(max-width:440px) {
+  .mobile-products {
+    grid-template-columns:1fr
+  }
+  .products-action-buttons {
+    width:100%
+  }
+  .products-action-buttons button {
+    flex:1
+  }
+  .product-stat-grid {
+    gap:7px
+  }
+  .product-stat small {
+    font-size:10px
+  }
+}
+@media (min-width:361px) and (max-width:440px) {
+  .mobile-products {
+    grid-template-columns: repeat(2,minmax(0,1fr));
   }
 }
 </style>

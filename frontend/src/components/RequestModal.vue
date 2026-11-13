@@ -27,6 +27,17 @@ const message = ref('')
 const isSubmitting = ref(false)
 
 function closeModal() {
+  if (isSubmitting.value) return
+
+  const hasDraft = Boolean(
+    name.value.trim() || phone.value.trim() ||
+    email.value.trim() || comment.value.trim()
+  )
+
+  if (hasDraft && !window.confirm(
+    'Закрыть заявку? Несохранённые данные будут потеряны.'
+  )) return
+
   emit('close')
 }
 
@@ -131,6 +142,7 @@ async function submitRequest() {
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
+        product_id: props.productId || null,
         name: name.value.trim(),
         phone: phone.value.trim(),
         email: email.value.trim(),

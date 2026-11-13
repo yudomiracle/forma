@@ -1,0 +1,1015 @@
+{
+  "info": {
+    "name": "FORMA API",
+    "description": "Коллекция запросов к API сайта FORMA (версия контракта 0.2).\n\nКак пользоваться:\n1. Import -> выберите этот файл.\n2. В переменных коллекции заполните adminEmail и adminPassword (данные администратора из .env), при необходимости baseUrl.\n3. Выполните запрос «Вход администратора»: токен подставится сам.\n4. Запросы папок 2-9 идут по порядку и передают друг другу id (категории, товара, заявки). Всю коллекцию можно прогнать кнопкой Run.\n\nОграничения сервера: не более 5 заявок в минуту и 10 попыток входа в минуту с одного IP. Если прогнать коллекцию дважды за минуту, последние заявки получат 429: подождите 60 секунд.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@example.com"
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "categoryId",
+      "value": ""
+    },
+    {
+      "key": "categorySlug",
+      "value": ""
+    },
+    {
+      "key": "productId",
+      "value": ""
+    },
+    {
+      "key": "orderId",
+      "value": ""
+    },
+    {
+      "key": "imageUrl",
+      "value": "/uploads/placeholder.webp"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Вход",
+      "item": [
+        {
+          "name": "Вход администратора",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Токен сохраняется в переменную token и подставляется во все админские запросы."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "const d = pm.response.json();",
+                  "pm.test(\"Есть token и expires_at\", function () { pm.expect(d.token).to.be.a(\"string\"); pm.expect(d.expires_at).to.be.a(\"string\"); });",
+                  "pm.collectionVariables.set(\"token\", d.token);"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Сначала заполните adminEmail и adminPassword в переменных коллекции."
+    },
+    {
+      "name": "2. Категории (админ)",
+      "item": [
+        {
+          "name": "Создать категорию",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/categories",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slug\": \"chairs-{{$randomInt}}\",\n  \"name\": {\n    \"ru\": \"Кресла\",\n    \"en\": \"Chairs\"\n  },\n  \"is_active\": true,\n  \"sort_order\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 201\", function () { pm.response.to.have.status(201); });",
+                  "const d = pm.response.json();",
+                  "pm.collectionVariables.set(\"categoryId\", d.id);",
+                  "pm.collectionVariables.set(\"categorySlug\", d.slug);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Список категорий",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/categories"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Массив\", function () { pm.expect(pm.response.json()).to.be.an(\"array\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Одна категория",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/categories/{{categoryId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Изменить категорию",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/categories/{{categoryId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slug\": \"{{categorySlug}}\",\n  \"name\": {\n    \"ru\": \"Офисные кресла\",\n    \"en\": \"Office chairs\",\n    \"kk\": \"\",\n    \"zh\": \"\"\n  },\n  \"is_active\": true,\n  \"sort_order\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Загрузка фото",
+      "item": [
+        {
+          "name": "Загрузить изображение",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/uploads",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "description": "Во вкладке Body в поле file выберите картинку (jpg, png или webp до 5 МБ). Адрес сохранится в imageUrl."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 201\", function () { pm.response.to.have.status(201); });",
+                  "const d = pm.response.json();",
+                  "pm.collectionVariables.set(\"imageUrl\", d.image_url);"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Можно пропустить: по умолчанию imageUrl указывает на заглушку."
+    },
+    {
+      "name": "4. Товары (админ)",
+      "item": [
+        {
+          "name": "Создать товар",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/products",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": {\n    \"ru\": \"Кресло офисное\",\n    \"en\": \"Office chair\"\n  },\n  \"description\": {\n    \"ru\": \"Удобное кресло для работы\",\n    \"en\": \"Comfortable work chair\"\n  },\n  \"price\": 45000,\n  \"image_url\": \"{{imageUrl}}\",\n  \"is_active\": true,\n  \"sort_order\": 1,\n  \"category_id\": \"{{categoryId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 201\", function () { pm.response.to.have.status(201); });",
+                  "const d = pm.response.json();",
+                  "pm.collectionVariables.set(\"productId\", d.id);",
+                  "pm.test(\"category_id сохранен\", function () { pm.expect(d).to.have.property(\"category_id\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Список товаров",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/products?page=1&status=all"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "const d = pm.response.json();",
+                  "pm.test(\"Есть items и total\", function () { pm.expect(d.items).to.be.an(\"array\"); pm.expect(d.total).to.be.a(\"number\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Список: поиск и фильтр по категории",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/products?page=1&search=кресло&category_id={{categoryId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Список: товары без категории",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/products?category_id=none"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Один товар",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/products/{{productId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Есть все языки\", function () { const d = pm.response.json(); pm.expect(d.name).to.have.all.keys(\"ru\",\"kk\",\"en\",\"zh\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Изменить товар",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/products/{{productId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": {\n    \"ru\": \"Кресло офисное\",\n    \"en\": \"Office chair\"\n  },\n  \"description\": {\n    \"ru\": \"Удобное кресло для работы\",\n    \"en\": \"Comfortable work chair\"\n  },\n  \"price\": 47000,\n  \"image_url\": \"{{imageUrl}}\",\n  \"is_active\": true,\n  \"sort_order\": 1,\n  \"category_id\": \"{{categoryId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "PUT заменяет товар целиком: присылайте все поля. Скрыть товар: is_active = false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Цена обновилась\", function () { pm.expect(pm.response.json().price).to.eql(47000); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Публичная часть (без токена)",
+      "item": [
+        {
+          "name": "Категории",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/categories?lang=ru",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Массив\", function () { pm.expect(pm.response.json()).to.be.an(\"array\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Каталог",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products?lang=en",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Массив\", function () { pm.expect(pm.response.json()).to.be.an(\"array\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Каталог по категории",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products?lang=ru&category={{categorySlug}}",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Один товар",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{productId}}?lang=ru",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Есть категория\", function () { pm.expect(pm.response.json()).to.have.property(\"category\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Заявка на товар",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"{{productId}}\",\n  \"name\": \"Тест Товар\",\n  \"phone\": \"+7 700 000 00 11\",\n  \"email\": \"test@mail.kz\",\n  \"quantity\": 2,\n  \"comment\": \"Заявка с карточки товара\",\n  \"lang\": \"ru\",\n  \"consent\": true,\n  \"website\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Нужен productId (сначала создайте товар). Лимит: не более 5 заявок в минуту с одного IP."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Есть number\", function () { pm.expect(pm.response.json().number).to.be.a(\"number\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Общая заявка (без товара)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Тест Общий\",\n  \"phone\": \"+7 700 000 00 12\",\n  \"quantity\": 1,\n  \"lang\": \"kk\",\n  \"consent\": true,\n  \"website\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 201\", function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Заявки (админ)",
+      "item": [
+        {
+          "name": "Список заявок",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/orders?page=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "const d = pm.response.json();",
+                  "pm.test(\"Есть items и new_count\", function () { pm.expect(d.items).to.be.an(\"array\"); pm.expect(d.new_count).to.be.a(\"number\"); });",
+                  "if (d.items.length > 0) { pm.collectionVariables.set(\"orderId\", d.items[0].id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Список: фильтр по статусу и датам",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/orders?status=new&date_from=2026-01-01&date_to=2026-12-31"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Одна заявка",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/orders/{{orderId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Статус: в работу",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/orders/{{orderId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"in_progress\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Переходы: new -> in_progress или cancelled; in_progress -> done или cancelled."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Статус изменился\", function () { pm.expect(pm.response.json().status).to.eql(\"in_progress\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Статус: выполнена",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/orders/{{orderId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"done\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Статус: недопустимый переход",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/orders/{{orderId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"in_progress\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Из done менять нельзя, ожидается 400 с invalid_transition."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"invalid_transition\", function () { pm.expect(pm.response.json().error.fields.status).to.eql(\"invalid_transition\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Повторно отправить уведомление в Telegram",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/orders/{{orderId}}/notify",
+            "description": "200, если Telegram настроен; 502 TELEGRAM_ERROR, если нет."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 или 502\", function () { pm.expect([200, 502]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Интеграции (админ)",
+      "item": [
+        {
+          "name": "Статус Telegram",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/integrations/telegram/status",
+            "description": "connected: true (подключен), false (не настроен или токен отклонен), null (проверить не удалось, код 503)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 или 503\", function () { pm.expect([200, 503]).to.include(pm.response.code); });",
+                  "pm.test(\"Есть connected\", function () { pm.expect(pm.response.json()).to.have.property(\"connected\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8. Проверки ошибок",
+      "item": [
+        {
+          "name": "Админский запрос без токена",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/orders",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"UNAUTHORIZED\", function () { pm.expect(pm.response.json().error.code).to.eql(\"UNAUTHORIZED\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Заявка: несколько ошибок сразу",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Т\",\n  \"phone\": \"abc\",\n  \"quantity\": 0,\n  \"lang\": \"de\",\n  \"consent\": false,\n  \"website\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 400\", function () { pm.response.to.have.status(400); });",
+                  "const f = pm.response.json().error.fields;",
+                  "pm.test(\"Коды причин\", function () { pm.expect(f.name).to.eql(\"too_short\"); pm.expect(f.phone).to.eql(\"invalid_format\"); pm.expect(f.quantity).to.eql(\"out_of_range\"); pm.expect(f.lang).to.eql(\"invalid_format\"); pm.expect(f.consent).to.eql(\"consent_required\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Заявка: несуществующий товар",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Тест Общий\",\n  \"phone\": \"+7 700 000 00 12\",\n  \"quantity\": 1,\n  \"lang\": \"kk\",\n  \"consent\": true,\n  \"website\": \"\",\n  \"product_id\": \"00000000-0000-0000-0000-000000000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"not_found\", function () { pm.expect(pm.response.json().error.fields.product_id).to.eql(\"not_found\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Заявка: ловушка для ботов",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Тест Общий\",\n  \"phone\": \"+7 700 000 00 12\",\n  \"quantity\": 1,\n  \"lang\": \"kk\",\n  \"consent\": true,\n  \"website\": \"spam\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Сервер отвечает 201, но заявку не сохраняет."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 201\", function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Категория: неверный slug",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/categories",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slug\": \"Bad Slug\",\n  \"name\": {\n    \"en\": \"x\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 400\", function () { pm.response.to.have.status(400); });",
+                  "const f = pm.response.json().error.fields;",
+                  "pm.test(\"slug и name.ru\", function () { pm.expect(f.slug).to.eql(\"invalid_format\"); pm.expect(f[\"name.ru\"]).to.eql(\"required\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Товар: без русского названия",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/products",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": {\n    \"en\": \"Chair\"\n  },\n  \"description\": {\n    \"ru\": \"x\"\n  },\n  \"price\": -5,\n  \"image_url\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 400\", function () { pm.response.to.have.status(400); });",
+                  "const f = pm.response.json().error.fields;",
+                  "pm.test(\"Коды причин\", function () { pm.expect(f[\"name.ru\"]).to.eql(\"required\"); pm.expect(f.price).to.eql(\"out_of_range\"); pm.expect(f.image_url).to.eql(\"required\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Товар: неверный id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/abc",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"NOT_FOUND\", function () { pm.expect(pm.response.json().error.code).to.eql(\"NOT_FOUND\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Запросы, которые должны возвращать ошибки. Тесты проверяют именно ошибку."
+    },
+    {
+      "name": "9. Очистка",
+      "item": [
+        {
+          "name": "Удалить товар",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/products/{{productId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 204\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Удалить категорию",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/categories/{{categoryId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 204\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Выход",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 204\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Удаляет данные, созданные во время прогона."
+    }
+  ]
+}

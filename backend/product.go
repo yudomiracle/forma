@@ -54,6 +54,7 @@ type Product struct {
 	SortOrder   int       `json:"sort_order"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
+	CategoryID  *string   `json:"category_id"`
 }
 
 // productData это проверенные данные для создания или изменения товара.
@@ -64,9 +65,10 @@ type productData struct {
 	ImageURL    string
 	IsActive    bool
 	SortOrder   int
+	CategoryID  *string
 }
 
-const productCols = `id::text, name, description, price, image_url, is_active, sort_order, created_at, updated_at`
+const productCols = `id::text, name, description, price, image_url, is_active, sort_order, created_at, updated_at, category_id::text`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -75,7 +77,7 @@ type rowScanner interface {
 func scanProduct(row rowScanner) (Product, error) {
 	var p Product
 	err := row.Scan(&p.ID, &p.Name, &p.Description, &p.Price, &p.ImageURL,
-		&p.IsActive, &p.SortOrder, &p.CreatedAt, &p.UpdatedAt)
+		&p.IsActive, &p.SortOrder, &p.CreatedAt, &p.UpdatedAt, &p.CategoryID)
 	return p, err
 }
 
@@ -121,9 +123,17 @@ func NewProductStore(db *pgxpool.Pool) *ProductStore {
 }
 
 // ListActive возвращает активные товары для публичного сайта.
-func (s *ProductStore) ListActive(ctx context.Context) ([]Product, error) {
-	rows, err := s.db.Query(ctx,
-		`SELECT `+productCols+` FROM products WHERE is_active ORDER BY sort_order, created_at DESC`)
+// Если categorySlug не пустой, только товары этой (активной) категории.
+func (s *ProductStore) ListActive(ctx context.Context, categorySlug string) ([]Product, error) {
+	query := `SELECT ` + productCols + ` FROM products WHERE is_active`
+	args := []any{}
+	if categorySlug != "" {
+		query += ` AND category_id = (SELECT id FROM categories WHERE slug = $1 AND is_active)`
+		args = append(args, categorySlug)
+	}
+	query += ` ORDER BY sort_order, created_at DESC`
+
+	rows, err := s.db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +176,7 @@ func (s *ProductStore) ImageInUse(ctx context.Context, imageURL string) (bool, e
 
 // AdminList возвращает страницу товаров для админки и общее количество.
 // status: all, active или hidden.
-func (s *ProductStore) AdminList(ctx context.Context, search, status string, page int) ([]Product, int, error) {
+func (s *ProductStore) AdminList(ctx context.Context, search, status, categoryID string, page int) ([]Product, int, error) {
 	where := []string{}
 	args := []any{}
 
@@ -175,6 +185,13 @@ func (s *ProductStore) AdminList(ctx context.Context, search, status string, pag
 		where = append(where, "is_active")
 	case "hidden":
 		where = append(where, "NOT is_active")
+	}
+	switch {
+	case categoryID == "none":
+		where = append(where, "category_id IS NULL")
+	case categoryID != "":
+		args = append(args, categoryID)
+		where = append(where, fmt.Sprintf("category_id = $%d::uuid", len(args)))
 	}
 	if search != "" {
 		args = append(args, "%"+escapeLike(search)+"%")
@@ -209,20 +226,20 @@ func (s *ProductStore) AdminList(ctx context.Context, search, status string, pag
 
 func (s *ProductStore) Create(ctx context.Context, d productData) (Product, error) {
 	return scanProduct(s.db.QueryRow(ctx,
-		`INSERT INTO products (name, description, price, image_url, is_active, sort_order)
-		 VALUES ($1, $2, $3, $4, $5, $6)
+		`INSERT INTO products (name, description, price, image_url, is_active, sort_order, category_id)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7::uuid)
 		 RETURNING `+productCols,
-		d.Name, d.Description, d.Price, d.ImageURL, d.IsActive, d.SortOrder))
+		d.Name, d.Description, d.Price, d.ImageURL, d.IsActive, d.SortOrder, d.CategoryID))
 }
 
 func (s *ProductStore) Update(ctx context.Context, id string, d productData) (Product, bool, error) {
 	p, err := scanProduct(s.db.QueryRow(ctx,
 		`UPDATE products
 		    SET name = $2, description = $3, price = $4, image_url = $5,
-		        is_active = $6, sort_order = $7, updated_at = now()
+		        is_active = $6, sort_order = $7, category_id = $8::uuid, updated_at = now()
 		  WHERE id = $1::uuid
 		  RETURNING `+productCols,
-		id, d.Name, d.Description, d.Price, d.ImageURL, d.IsActive, d.SortOrder))
+		id, d.Name, d.Description, d.Price, d.ImageURL, d.IsActive, d.SortOrder, d.CategoryID))
 	if isNotFound(err) {
 		return Product{}, false, nil
 	}

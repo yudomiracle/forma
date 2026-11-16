@@ -43,6 +43,16 @@ func main() {
 		log.Fatalf("uploads dir: %v", err)
 	}
 
+	// демо-данные для приёмки: SEED_DEMO=true, заполняет только пустую базу
+	if os.Getenv("SEED_DEMO") == "true" {
+		sctx, scancel := context.WithTimeout(context.Background(), 30*time.Second)
+		err := seedDemoData(sctx, pool, uploadsDir)
+		scancel()
+		if err != nil {
+			log.Fatalf("%v", err)
+		}
+	}
+
 	api := &API{
 		uploadsDir: uploadsDir,
 		products:   NewProductStore(pool),
@@ -51,6 +61,7 @@ func main() {
 		admins:     NewAdminStore(pool),
 		notifier:   NewNotifier(),
 		jwtSecret:  secret,
+		partners:   NewPartnerStore(pool),
 	}
 
 	if !api.notifier.Enabled() {
@@ -103,6 +114,14 @@ func main() {
 	mux.HandleFunc("GET /api/admin/orders/{id}", api.requireAuth(api.adminGetOrder))
 	mux.HandleFunc("PATCH /api/admin/orders/{id}", api.requireAuth(api.adminUpdateOrderStatus))
 	mux.HandleFunc("POST /api/admin/orders/{id}/notify", api.requireAuth(api.adminNotifyOrder))
+
+	// ---- партнёры ----
+	mux.HandleFunc("GET /api/partners", api.listPartners)
+	mux.HandleFunc("GET /api/admin/partners", api.requireAuth(api.adminListPartners))
+	mux.HandleFunc("GET /api/admin/partners/{id}", api.requireAuth(api.adminGetPartner))
+	mux.HandleFunc("POST /api/admin/partners", api.requireAuth(api.adminCreatePartner))
+	mux.HandleFunc("PUT /api/admin/partners/{id}", api.requireAuth(api.adminUpdatePartner))
+	mux.HandleFunc("DELETE /api/admin/partners/{id}", api.requireAuth(api.adminDeletePartner))
 
 	srv := &http.Server{
 		Addr:         ":8080",

@@ -8,6 +8,7 @@ type API struct {
 	orders     *OrderStore
 	admins     *AdminStore
 	notifier   *Notifier
+	partners   *PartnerStore
 	jwtSecret  []byte
 
 	uploadsDir string // папка с загруженными картинками

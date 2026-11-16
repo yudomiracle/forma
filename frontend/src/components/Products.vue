@@ -4,35 +4,46 @@
     <div class="products-container">
       <h2>{{ tr('Наши товары') }}</h2>
 
-      <div class="products-filters">
+      <div class="products-filters" role="group" :aria-label="tr('Категории товаров')">
         <button
-          v-for="filter in filters"
-          :key="filter"
-          :class="{ active: activeFilter === filter }"
-          @click="activeFilter = filter"
+          type="button"
+          :class="{ active: !activeFilter }"
+          :aria-pressed="!activeFilter"
+          @click="activeFilter = ''"
         >
-          {{ tr(filter) }}
+          {{ tr('Все') }}
+        </button>
+        <button
+          v-for="category in categories"
+          :key="category.id"
+          type="button"
+          :class="{ active: activeFilter === category.slug }"
+          :aria-pressed="activeFilter === category.slug"
+          @click="activeFilter = category.slug"
+        >
+          {{ category.name }}
         </button>
       </div>
 
-      <p v-if="productSearch.trim()" class="search-results">
+      <p v-if="categoryError" role="alert">{{ tr('Не удалось загрузить категории.') }}</p>
+
+      <p v-if="!isLoading && !loadError && productSearch.trim()" class="search-results">
         {{ tr('Результаты поиска') }}: «{{ productSearch }}»
         — {{ filteredProducts.length }} {{ tr('товаров') }}
       </p>
 
-      <p
-        v-if="!isLoading && !loadError && filteredProducts.length === 0"
-        class="empty-products"
-      ></p>
+      <p v-if="isLoading" class="empty-products" role="status">{{ tr('Загрузка товаров…') }}</p>
+      <p v-else-if="loadError" class="empty-products" role="alert">{{ tr('Не удалось загрузить товары.') }}</p>
+      <p v-else-if="!filteredProducts.length" class="empty-products">{{ tr('Товары не найдены') }}</p>
 
-      <div class="products-grid">
+      <div v-else class="products-grid">
         <div
           v-for="product in filteredProducts"
           :key="product.id"
           class="product-card"
         >
           <img
-            :src="product.image"
+            :src="product.image_url || '/images/chairs.png'"
             :alt="product.name"
             loading="lazy"
             @error="handleImageError"
@@ -62,17 +73,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, inject, watch, onMounted, type Ref } from 'vue'
+import { computed, inject, ref, watch, type Ref } from 'vue'
 import { useTranslate } from '../i18n/useTranslate'
 
-const { tr, language } = useTranslate()
-
-interface ApiProduct {
+interface Category {
   id: string
+  slug: string
   name: string
-  description: string
-  price: number
-  image_url: string | null
 }
 
 interface Product {
@@ -80,130 +87,66 @@ interface Product {
   name: string
   description: string
   price: number
-  category: string
-  image: string
+  image_url: string | null
+  category: Category | null
 }
 
-const filters = [
-  'Все',
-  'Столы',
-  'Кресла',
-  'Переговорные',
-  'Мягкая мебель',
-  'Системы хранения'
-]
-
-const activeFilter = ref('Все')
+const { tr, language } = useTranslate()
+const categories = ref<Category[]>([])
+const activeFilter = ref('')
 const products = ref<Product[]>([])
-const isLoading = ref(false)
-const loadError = ref('')
+const isLoading = ref(true)
+const loadError = ref(false)
+const categoryError = ref(false)
+const productSearch = inject<Ref<string>>('productSearch', ref(''))
+const openRequest = inject<(productName?: string, productId?: string) => void>('openRequest')
 
-const productSearch = inject<Ref<string>>(
-  'productSearch',
-  ref('')
-)
-
-const openRequest = inject<
-  (productName?: string, productId?: string) => void
->('openRequest')
-
-function detectCategory(name: string): string {
-  const value = name.toLowerCase()
-
-  if (/кресл|chair|椅|орындық/.test(value)) {
-    return 'Кресла'
-  }
-
-  if (/переговор|meeting|会议|келіссөз/.test(value)) {
-    return 'Переговорные'
-  }
-
-  if (/диван|sofa|沙发|мягк|жұмсақ/.test(value)) {
-    return 'Мягкая мебель'
-  }
-
-  if (/шкаф|cabinet|storage|储物|сақтау/.test(value)) {
-    return 'Системы хранения'
-  }
-
-  if (/стол|desk|table|桌|үстел/.test(value)) {
-    return 'Столы'
-  }
-
-  return 'Все'
+async function fetchList<T>(path: string, params: URLSearchParams, signal: AbortSignal): Promise<T[]> {
+  const response = await fetch(`/api/${path}?${params}`, { signal })
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  const data: unknown = await response.json()
+  if (!Array.isArray(data)) throw new Error('Invalid catalog response')
+  return data as T[]
 }
 
-let requestVersion = 0
-
-async function loadProducts() {
-  const currentRequest = ++requestVersion
-
-  isLoading.value = true
-  loadError.value = ''
-
+watch(language, async (lang, _, onCleanup) => {
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  categoryError.value = false
   try {
-    const response = await fetch(
-      `/api/products?lang=${encodeURIComponent(language.value)}`
-    )
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`)
+    const result = await fetchList<Category>('categories', new URLSearchParams({ lang }), controller.signal)
+    if (controller.signal.aborted) return
+    categories.value = result
+    if (activeFilter.value && !result.some(category => category.slug === activeFilter.value)) {
+      activeFilter.value = ''
     }
-
-    const data: unknown = await response.json()
-
-    if (!Array.isArray(data)) {
-      throw new Error('Invalid products response')
-    }
-
-    const loadedProducts: Product[] = (data as ApiProduct[]).map(
-      product => ({
-        id: product.id,
-        name: product.name,
-        description: product.description,
-        price: product.price,
-        category: detectCategory(product.name),
-        image: product.image_url || '/images/chairs.png'
-      })
-    )
-
-    if (currentRequest === requestVersion) {
-      products.value = loadedProducts
-    }
-  } catch (error) {
-    console.error('Failed to load products:', error)
-
-    if (currentRequest === requestVersion) {
-      products.value = []
-      loadError.value = 'Не удалось загрузить товары.'
-    }
-  } finally {
-    if (currentRequest === requestVersion) {
-      isLoading.value = false
-    }
+  } catch {
+    if (!controller.signal.aborted) categoryError.value = true
   }
-}
+}, { immediate: true })
+
+watch([language, activeFilter], async ([lang, slug], _, onCleanup) => {
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  const params = new URLSearchParams({ lang })
+  if (slug) params.set('category', slug)
+  isLoading.value = true
+  loadError.value = false
+  try {
+    const result = await fetchList<Product>('products', params, controller.signal)
+    if (!controller.signal.aborted) products.value = result
+  } catch {
+    if (!controller.signal.aborted) loadError.value = true
+  } finally {
+    if (!controller.signal.aborted) isLoading.value = false
+  }
+}, { immediate: true })
 
 const filteredProducts = computed(() => {
   const query = productSearch.value.trim().toLocaleLowerCase()
-
-  return products.value.filter(product => {
-    const matchesCategory =
-      activeFilter.value === 'Все' ||
-      product.category === activeFilter.value
-
-    const searchableText = [
-      product.name,
-      product.description,
-      product.category,
-      tr(product.category)
-    ].join(' ').toLocaleLowerCase()
-
-    const matchesSearch =
-      !query || searchableText.includes(query)
-
-    return matchesCategory && matchesSearch
-  })
+  return products.value.filter(product =>
+    [product.name, product.description, product.category?.name].join(' ').toLocaleLowerCase().includes(query)
+  )
 })
 
 function requestProduct(product: Product) {
@@ -213,18 +156,8 @@ function requestProduct(product: Product) {
 function handleImageError(event: Event) {
   const image = event.target as HTMLImageElement
   const fallback = '/images/chairs.png'
-
-  if (!image.src.endsWith(fallback)) {
-    image.src = fallback
-  }
+  if (!image.src.endsWith(fallback)) image.src = fallback
 }
-
-onMounted(loadProducts)
-
-watch(language, () => {
-  activeFilter.value = 'Все'
-  loadProducts()
-})
 </script>
 
 
@@ -381,11 +314,11 @@ watch(language, () => {
     height: 260px;
   }
 
-  .product-filters {
+  .products-filters {
     gap: 8px;
   }
 
-  .product-filters button {
+  .products-filters button {
     padding: 9px 15px;
     font-size: 12px;
   }

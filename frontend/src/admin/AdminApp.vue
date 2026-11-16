@@ -2,12 +2,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import AdminProducts from './pages/AdminProducts.vue'
+import AdminCategories from './pages/AdminCategories.vue'
 import AdminOrders from './pages/AdminOrders.vue'
 import { adminLogout, adminRequest } from './api'
 
 type Section =
   | 'overview'
   | 'products'
+  | 'categories'
   | 'orders'
   | 'partners'
   | 'content'
@@ -43,6 +45,7 @@ const menuItems: {
 }[] = [
   { id: 'overview', title: 'Обзор', icon: 'bi-grid-1x2' },
   { id: 'products', title: 'Товары', icon: 'bi-box-seam' },
+  { id: 'categories', title: 'Категории', icon: 'bi-tags' },
   { id: 'orders', title: 'Заявки', icon: 'bi-chat-square-text' },
   { id: 'partners', title: 'Партнёры', icon: 'bi-people' },
   { id: 'content', title: 'Контент сайта', icon: 'bi-file-text' }
@@ -520,6 +523,8 @@ async function logout() {
         <AdminProducts
           v-else-if="activeSection === 'products'"
         />
+
+        <AdminCategories v-else-if="activeSection === 'categories'" />
 
         <!-- ЗАЯВКИ -->
         <AdminOrders

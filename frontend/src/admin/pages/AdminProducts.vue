@@ -37,6 +37,12 @@ interface ProductList {
   page_size: number
 }
 
+interface ProductCategory {
+  id: string
+  name: Translations
+  is_active: boolean
+}
+
 interface ApiError {
   error?: {
     code?: string
@@ -65,7 +71,8 @@ function emptyProduct(): ProductPayload {
     price: 0,
     image_url: PLACEHOLDER,
     is_active: true,
-    sort_order: 0
+    sort_order: 0,
+    category_id: null
   }
 }
 
@@ -83,6 +90,9 @@ const pageSize = ref(20)
 
 const search = ref('')
 const statusFilter = ref<StatusFilter>('all')
+const categoryFilter = ref('')
+const categories = ref<ProductCategory[] | null>(null)
+const categoriesError = ref('')
 
 const loading = ref(false)
 const saving = ref(false)
@@ -118,7 +128,17 @@ const pageEnd = computed(() =>
 onMounted(() => {
   void loadProducts()
   void loadCounts()
+  void loadCategories()
 })
+
+async function loadCategories() {
+  categoriesError.value = ''
+  try {
+    categories.value = await adminRequest<ProductCategory[]>('/categories')
+  } catch {
+    categoriesError.value = 'Не удалось загрузить категории.'
+  }
+}
 
 async function loadCounts() {
   productStatsLoading.value = true
@@ -189,6 +209,7 @@ function fieldErrorText(code: string): string {
     required: 'Обязательное поле',
     too_long: 'Слишком длинный текст',
     out_of_range: 'Недопустимое значение',
+    not_found: 'Категория больше не существует',
     invalid_format: 'Неверный формат'
   }
 
@@ -261,7 +282,10 @@ async function apiFetch<T>(
   return response.json() as Promise<T>
 }
 
+let productRequest = 0
+
 async function loadProducts() {
+  const request = ++productRequest
   loading.value = true
   errorMessage.value = ''
 
@@ -274,21 +298,29 @@ async function loadProducts() {
     if (search.value.trim()) {
       params.set('search', search.value.trim())
     }
+    if (categoryFilter.value) {
+      params.set('category_id', categoryFilter.value)
+    }
 
     const result = await adminRequest<ProductList>(
       `/products?${params.toString()}`
     )
 
+    if (request !== productRequest) return
     products.value = result.items
     total.value = result.total
     page.value = result.page
     pageSize.value = result.page_size
     checkedIds.value = []
   } catch (error) {
+    if (request !== productRequest) return
+    products.value = []
+    total.value = 0
+    checkedIds.value = []
     errorMessage.value =
       'Не удалось загрузить товары: ' + getErrorMessage(error)
   } finally {
-    loading.value = false
+    if (request === productRequest) loading.value = false
   }
 }
 
@@ -349,9 +381,7 @@ async function openEdit(product: Product) {
       image_url: current.image_url,
       is_active: current.is_active,
       sort_order: current.sort_order,
-      ...(current.category_id !== undefined
-        ? { category_id: current.category_id }
-        : {})
+      category_id: current.category_id ?? null
     }
 
     // Исправлено: меняем значение ref через .value.
@@ -521,9 +551,7 @@ async function saveProduct() {
       image_url: form.value.image_url,
       is_active: form.value.is_active,
       sort_order: Number(form.value.sort_order),
-      ...(form.value.category_id !== undefined
-        ? { category_id: form.value.category_id }
-        : {})
+      category_id: form.value.category_id ?? null
     }
 
     if (editingId.value !== null) {
@@ -669,8 +697,18 @@ function onImageError(event: Event) {
     <form class="filters" @submit.prevent="applyFilters">
       <div class="products-search"><i class="bi bi-search"></i><input v-model="search" type="search" placeholder="Поиск по названию..." aria-label="Поиск товаров" /></div>
       <select v-model="statusFilter" aria-label="Статус товара" @change="applyFilters"><option value="all">Все статусы</option><option value="active">Активные</option><option value="hidden">Скрытые</option></select>
+      <select v-model="categoryFilter" aria-label="Категория товара" @change="applyFilters">
+        <option value="">Все категории</option>
+        <option value="none">Без категории</option>
+        <option v-for="category in categories" :key="category.id" :value="category.id">
+          {{ category.name.ru }}{{ category.is_active ? '' : ' (скрыта)' }}
+        </option>
+      </select>
       <button type="submit" class="secondary-btn">Найти</button>
     </form>
+    <p v-if="categoriesError" class="error-message" role="alert">
+      {{ categoriesError }} <button type="button" class="secondary-btn" @click="loadCategories">Повторить</button>
+    </p>
     <p v-if="successMessage" class="success-message" role="status">{{ successMessage }}</p>
     <p v-if="errorMessage && !modalOpen" class="error-message" role="alert">{{ errorMessage }}</p>
     <div class="table-container">
@@ -803,6 +841,25 @@ function onImageError(event: Event) {
               </label>
             </div>
 
+            <label>
+              Категория
+              <select v-model="form.category_id" :disabled="categories === null">
+                <option :value="null">Без категории</option>
+                <option
+                  v-if="form.category_id && !categories?.some(category => category.id === form.category_id)"
+                  :value="form.category_id"
+                  disabled
+                >Текущая категория</option>
+                <option v-for="category in categories" :key="category.id" :value="category.id">
+                  {{ category.name.ru }}{{ category.is_active ? '' : ' (скрыта)' }}
+                </option>
+              </select>
+            </label>
+            <p v-if="fieldErrors.category_id" class="field-error">{{ fieldErrorText(fieldErrors.category_id) }}</p>
+            <p v-if="categoriesError" class="field-error">
+              {{ categoriesError }} <button type="button" class="secondary-btn" @click="loadCategories">Повторить</button>
+            </p>
+
             <div class="upload-section">
               <strong>Фотография товара</strong>
 
@@ -930,7 +987,7 @@ button:disabled {
   margin-bottom: 16px;
 }
 
-.filters input, .filters select, .form-fields input:not([type="checkbox"]):not([type="file"]), .form-fields textarea {
+.filters input, .filters select, .form-fields input:not([type="checkbox"]):not([type="file"]), .form-fields textarea, .form-fields select {
   box-sizing: border-box;
   width: 100%;
   padding: 12px;

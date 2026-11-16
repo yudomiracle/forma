@@ -1,28 +1,49 @@
-
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import {
+  adminRequest,
+  getAdminToken,
+  clearAdminToken
+} from '../api'
 
 type Language = 'ru' | 'kk' | 'en' | 'zh'
+type StatusFilter = 'all' | 'active' | 'hidden'
 
-interface Product {
-  id: number
-  name: Record<Language, string>
-  description: Record<Language, string>
-  price: number
-  category: string
-  image: string
-  active: boolean
+interface Translations {
+  ru: string
+  kk: string
+  en: string
+  zh: string
 }
 
-const STORAGE_KEY = 'forma-admin-products-v2'
+interface ProductPayload {
+  name: Translations
+  description: Translations
+  price: number
+  image_url: string
+  is_active: boolean
+  sort_order: number
+  category_id?: string | null
+}
 
-const categories = [
-  'Столы',
-  'Кресла',
-  'Переговорные',
-  'Мягкая мебель',
-  'Системы хранения'
-]
+interface Product extends ProductPayload {
+  id: string
+}
+
+interface ProductList {
+  items: Product[]
+  total: number
+  page: number
+  page_size: number
+}
+
+interface ApiError {
+  error?: {
+    code?: string
+    message?: string
+    fields?: Record<string, string>
+  }
+}
 
 const languages: { code: Language; label: string }[] = [
   { code: 'ru', label: 'Русский' },
@@ -31,140 +52,343 @@ const languages: { code: Language; label: string }[] = [
   { code: 'zh', label: '中文' }
 ]
 
-function emptyText(): Record<Language, string> {
-  return {
-    ru: '',
-    kk: '',
-    en: '',
-    zh: ''
-  }
+const PLACEHOLDER = '/uploads/placeholder.webp'
+
+function emptyTranslations(): Translations {
+  return { ru: '', kk: '', en: '', zh: '' }
 }
 
-function emptyProduct(): Product {
+function emptyProduct(): ProductPayload {
   return {
-    id: 0,
-    name: emptyText(),
-    description: emptyText(),
+    name: emptyTranslations(),
+    description: emptyTranslations(),
     price: 0,
-    category: 'Столы',
-    image: '',
-    active: true
+    image_url: PLACEHOLDER,
+    is_active: true,
+    sort_order: 0
   }
 }
 
 const products = ref<Product[]>([])
+const activeCount = ref<number | null>(null)
+const hiddenCount = ref<number | null>(null)
+const allCount = ref<number | null>(null)
+const selectedTab = ref<'all' | 'active' | 'hidden'>('all')
+const checkedIds = ref<string[]>([])
+const productStatsLoading = ref(false)
+
+const total = ref(0)
+const page = ref(1)
+const pageSize = ref(20)
+
 const search = ref('')
-const categoryFilter = ref('Все категории')
+const statusFilter = ref<StatusFilter>('all')
+
+const loading = ref(false)
+const saving = ref(false)
+const uploading = ref(false)
+const actionId = ref<string | null>(null)
 
 const modalOpen = ref(false)
-const editingId = ref<number | null>(null)
+const editingId = ref<string | null>(null)
 const activeLanguage = ref<Language>('ru')
+const form = ref<ProductPayload>(emptyProduct())
 
-const form = ref<Product>(emptyProduct())
+const imagePreview = ref('')
+const selectedImageName = ref('')
+const uploadSuccess = ref(false)
 
 const errorMessage = ref('')
 const successMessage = ref('')
-const imageLoading = ref(false)
-const saving = ref(false)
+const formError = ref('')
+const fieldErrors = ref<Record<string, string>>({})
+
+const totalPages = computed(() =>
+  Math.max(1, Math.ceil(total.value / pageSize.value))
+)
+
+const pageStart = computed(() =>
+  total.value === 0 ? 0 : (page.value - 1) * pageSize.value + 1
+)
+
+const pageEnd = computed(() =>
+  Math.min(page.value * pageSize.value, total.value)
+)
 
 onMounted(() => {
-  loadProducts()
+  void loadProducts()
+  void loadCounts()
 })
 
-function loadProducts() {
+async function loadCounts() {
+  productStatsLoading.value = true
   try {
-    const saved = localStorage.getItem(STORAGE_KEY)
-
-    if (!saved) {
-      products.value = []
-      return
-    }
-
-    const parsed: unknown = JSON.parse(saved)
-
-    if (!Array.isArray(parsed)) {
-      throw new Error('Неверный формат данных')
-    }
-
-    products.value = parsed as Product[]
+    const [all, active, hidden] = await Promise.all([
+      adminRequest<ProductList>('/products?page=1&status=all'),
+      adminRequest<ProductList>('/products?page=1&status=active'),
+      adminRequest<ProductList>('/products?page=1&status=hidden')
+    ])
+    allCount.value = all.total
+    activeCount.value = active.total
+    hiddenCount.value = hidden.total
   } catch (error) {
-    console.error('Ошибка загрузки товаров:', error)
-
-    errorMessage.value =
-      'Не удалось загрузить сохранённые товары.'
+    console.warn('Не удалось получить счётчики товаров:', error)
+  } finally {
+    productStatsLoading.value = false
   }
 }
 
-function persistProducts(items: Product[]): boolean {
+function chooseTab(tab: 'all' | 'active' | 'hidden') {
+  selectedTab.value = tab
+  statusFilter.value = tab
+  page.value = 1
+  void loadProducts()
+}
+
+function toggleChecked(id: string) {
+  checkedIds.value = checkedIds.value.includes(id)
+    ? checkedIds.value.filter(value => value !== id)
+    : [...checkedIds.value, id]
+}
+
+function toggleVisibleChecked() {
+  const ids = products.value.map(product => product.id)
+  if (ids.every(id => checkedIds.value.includes(id))) {
+    checkedIds.value = checkedIds.value.filter(id => !ids.includes(id))
+  } else {
+    checkedIds.value = [...new Set([...checkedIds.value, ...ids])]
+  }
+}
+
+function exportProductsCSV() {
+  const cells = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`
+  const rows = [
+    ['ID', 'Название', 'Цена', 'Статус', 'Изображение'],
+    ...products.value.map(product => [
+      product.id, product.name.ru, product.price,
+      product.is_active ? 'Активен' : 'Скрыт', product.image_url
+    ])
+  ]
+  const csv = '\uFEFF' + rows.map(row => row.map(cells).join(';')).join('\r\n')
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'forma-products.csv'
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error
+    ? error.message
+    : 'Неизвестная ошибка'
+}
+
+function fieldErrorText(code: string): string {
+  const messages: Record<string, string> = {
+    required: 'Обязательное поле',
+    too_long: 'Слишком длинный текст',
+    out_of_range: 'Недопустимое значение',
+    invalid_format: 'Неверный формат'
+  }
+
+  return messages[code] ?? code
+}
+
+async function apiFetch<T>(
+  path: string,
+  options: RequestInit = {}
+): Promise<T> {
+  const token = getAdminToken()
+
+  if (!token) {
+    throw new Error('Войдите в админку заново.')
+  }
+
+  const headers = new Headers(options.headers)
+  headers.set('Authorization', `Bearer ${token}`)
+
+  const response = await fetch(`/api/admin${path}`, {
+    ...options,
+    headers
+  })
+
+  if (response.status === 401) {
+    clearAdminToken()
+    window.location.reload()
+    throw new Error('Сессия истекла.')
+  }
+
+  if (!response.ok) {
+    let data: ApiError | null = null
+
+    try {
+      data = await response.json() as ApiError
+    } catch {
+      // Сервер может ответить без JSON.
+    }
+
+    const fields = data?.error?.fields
+
+    if (fields) {
+      fieldErrors.value = fields
+
+      const languageField = Object.keys(fields).find(key =>
+        /^(name|description)\.(ru|kk|en|zh)$/.test(key)
+      )
+
+      if (languageField) {
+        activeLanguage.value =
+          languageField.split('.')[1] as Language
+      }
+
+      const details = Object.entries(fields)
+        .map(([key, code]) => `${key}: ${fieldErrorText(code)}`)
+        .join('; ')
+
+      throw new Error(details)
+    }
+
+    throw new Error(
+      data?.error?.message || `Ошибка HTTP ${response.status}`
+    )
+  }
+
+  if (response.status === 204) {
+    return undefined as T
+  }
+
+  return response.json() as Promise<T>
+}
+
+async function loadProducts() {
+  loading.value = true
+  errorMessage.value = ''
+
   try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(items)
+    const params = new URLSearchParams({
+      page: String(page.value),
+      status: statusFilter.value
+    })
+
+    if (search.value.trim()) {
+      params.set('search', search.value.trim())
+    }
+
+    const result = await adminRequest<ProductList>(
+      `/products?${params.toString()}`
     )
 
-    return true
+    products.value = result.items
+    total.value = result.total
+    page.value = result.page
+    pageSize.value = result.page_size
+    checkedIds.value = []
   } catch (error) {
-    console.error('Ошибка localStorage:', error)
-
     errorMessage.value =
-      'Не удалось сохранить данные. Возможно, ' +
-      'в браузере закончилось место. ' +
-      'Попробуйте фотографию меньшего размера.'
-
-    return false
+      'Не удалось загрузить товары: ' + getErrorMessage(error)
+  } finally {
+    loading.value = false
   }
 }
 
-const filteredProducts = computed(() => {
-  const query = search.value.trim().toLowerCase()
+function applyFilters() {
+  selectedTab.value = statusFilter.value
+  page.value = 1
+  void loadProducts()
+}
 
-  return products.value.filter(product => {
-    const categoryMatches =
-      categoryFilter.value === 'Все категории' ||
-      product.category === categoryFilter.value
+function changePage(direction: number) {
+  const next = page.value + direction
 
-    const searchMatches =
-      !query ||
-      Object.values(product.name).some(name =>
-        name.toLowerCase().includes(query)
-      ) ||
-      product.category.toLowerCase().includes(query)
+  if (next < 1 || next > totalPages.value) return
 
-    return categoryMatches && searchMatches
-  })
-})
+  page.value = next
+  void loadProducts()
+}
 
 function openCreate() {
   editingId.value = null
   form.value = emptyProduct()
-
-  errorMessage.value = ''
-  successMessage.value = ''
   activeLanguage.value = 'ru'
 
+  imagePreview.value = ''
+  selectedImageName.value = ''
+  uploadSuccess.value = false
+
+  formError.value = ''
+  fieldErrors.value = {}
   modalOpen.value = true
 }
 
-function openEdit(product: Product) {
-  editingId.value = product.id
-
-  form.value = {
-  ...product,
-  name: { ...product.name },
-  description: { ...product.description }}
-
+async function openEdit(product: Product) {
   errorMessage.value = ''
-  successMessage.value = ''
-  activeLanguage.value = 'ru'
+  actionId.value = product.id
 
-  modalOpen.value = true
+  try {
+    const current = await adminRequest<Product>(
+      `/products/${encodeURIComponent(product.id)}`
+    )
+
+    editingId.value = current.id
+
+    form.value = {
+      name: {
+        ru: current.name.ru ?? '',
+        kk: current.name.kk ?? '',
+        en: current.name.en ?? '',
+        zh: current.name.zh ?? ''
+      },
+      description: {
+        ru: current.description.ru ?? '',
+        kk: current.description.kk ?? '',
+        en: current.description.en ?? '',
+        zh: current.description.zh ?? ''
+      },
+      price: current.price,
+      image_url: current.image_url,
+      is_active: current.is_active,
+      sort_order: current.sort_order,
+      ...(current.category_id !== undefined
+        ? { category_id: current.category_id }
+        : {})
+    }
+
+    // Исправлено: меняем значение ref через .value.
+    imagePreview.value =
+      current.image_url === PLACEHOLDER
+        ? ''
+        : current.image_url || ''
+
+    selectedImageName.value = ''
+    uploadSuccess.value = false
+    activeLanguage.value = 'ru'
+
+    formError.value = ''
+    fieldErrors.value = {}
+    modalOpen.value = true
+  } catch (error) {
+    errorMessage.value =
+      'Не удалось открыть товар: ' + getErrorMessage(error)
+  } finally {
+    actionId.value = null
+  }
 }
 
 function closeModal() {
-  if (saving.value || imageLoading.value) return
+  if (saving.value || uploading.value) return
+
+  const confirmed = window.confirm(
+    'Закрыть форму?\n\n' +
+    'Все несохранённые изменения будут потеряны.'
+  )
+
+  if (!confirmed) return
 
   modalOpen.value = false
-  errorMessage.value = ''
+  imagePreview.value = ''
+  selectedImageName.value = ''
+  formError.value = ''
 }
 
 async function handleImageUpload(event: Event) {
@@ -173,354 +397,309 @@ async function handleImageUpload(event: Event) {
 
   if (!file) return
 
-  errorMessage.value = ''
+  formError.value = ''
+  uploadSuccess.value = false
 
-  const allowedTypes = [
+  const allowed = [
     'image/png',
     'image/jpeg',
     'image/webp'
   ]
 
-  if (!allowedTypes.includes(file.type)) {
-    errorMessage.value =
-      'Можно загружать только PNG, JPG или WEBP.'
-
+  if (!allowed.includes(file.type)) {
+    formError.value = 'Выберите PNG, JPG или WEBP.'
     input.value = ''
     return
   }
 
-  // Ограничение необходимо для временного
-  // хранения фотографии в localStorage.
-  if (file.size > 1.5 * 1024 * 1024) {
-    errorMessage.value =
-      'Фото слишком большое. Выберите файл до 1,5 МБ.'
-
+  if (file.size > 5 * 1024 * 1024) {
+    formError.value = 'Максимальный размер файла — 5 МБ.'
     input.value = ''
     return
   }
 
-  imageLoading.value = true
+  uploading.value = true
 
   try {
-    const imageData = await readFileAsDataURL(file)
+    const data = new FormData()
+    data.append('file', file)
 
-    form.value.image = imageData
+    const result = await apiFetch<{ image_url: string }>(
+      '/uploads',
+      {
+        method: 'POST',
+        body: data
+      }
+    )
+
+    if (!result.image_url) {
+      throw new Error('Сервер не вернул адрес изображения.')
+    }
+
+    form.value.image_url = result.image_url
+    imagePreview.value = result.image_url
+    selectedImageName.value = file.name
+    uploadSuccess.value = true
   } catch (error) {
-    console.error('Ошибка чтения фото:', error)
-
-    errorMessage.value =
-      'Не удалось прочитать фотографию.'
+    formError.value =
+      'Ошибка загрузки фото: ' + getErrorMessage(error)
   } finally {
-    imageLoading.value = false
+    uploading.value = false
     input.value = ''
   }
-}
-
-function readFileAsDataURL(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        resolve(reader.result)
-      } else {
-        reject(new Error('Некорректные данные файла'))
-      }
-    }
-
-    reader.onerror = () => {
-      reject(reader.error ?? new Error('Ошибка файла'))
-    }
-
-    reader.readAsDataURL(file)
-  })
 }
 
 function removeImage() {
-  form.value.image = ''
+  imagePreview.value = ''
+  selectedImageName.value = ''
+  uploadSuccess.value = false
+  form.value.image_url = PLACEHOLDER
 }
 
-function saveProduct() {
-  console.log('FORMA: нажата кнопка сохранения')
+function validateForm(): boolean {
+  formError.value = ''
+  fieldErrors.value = {}
 
-  if (saving.value || imageLoading.value) return
-
-  errorMessage.value = ''
-  successMessage.value = ''
-
-  const russianName = form.value.name.ru.trim()
+  const name = form.value.name.ru.trim()
+  const description = form.value.description.ru.trim()
   const price = Number(form.value.price)
+  const sortOrder = Number(form.value.sort_order)
 
-  if (!russianName) {
-    errorMessage.value =
-      'Введите название товара на русском языке.'
-
+  if (!name || name.length > 150) {
     activeLanguage.value = 'ru'
-    return
+    formError.value =
+      'Название на русском обязательно, максимум 150 символов.'
+    return false
   }
 
-  if (!Number.isFinite(price) || price <= 0) {
-    errorMessage.value =
-      'Укажите цену товара больше нуля.'
-
-    return
+  if (!description || description.length > 1000) {
+    activeLanguage.value = 'ru'
+    formError.value =
+      'Описание на русском обязательно, максимум 1000 символов.'
+    return false
   }
 
-  if (!form.value.category) {
-    errorMessage.value =
-      'Выберите категорию товара.'
-
-    return
+  if (!Number.isSafeInteger(price) || price < 0) {
+    formError.value = 'Цена должна быть целым числом от 0.'
+    return false
   }
+
+  if (!Number.isSafeInteger(sortOrder)) {
+    formError.value = 'Порядок сортировки должен быть целым числом.'
+    return false
+  }
+
+  if (!form.value.image_url.trim()) {
+    formError.value = 'Загрузите изображение.'
+    return false
+  }
+
+  return true
+}
+
+async function saveProduct() {
+  if (saving.value || uploading.value) return
+  if (!validateForm()) return
 
   saving.value = true
 
   try {
-    const productToSave: Product = {
-    id: form.value.id,
-    name: {
-        ru: russianName,
-        kk: form.value.name.kk,
-        en: form.value.name.en,
-        zh: form.value.name.zh
-    },
-    description: {
-        ru: form.value.description.ru,
-        kk: form.value.description.kk,
-        en: form.value.description.en,
-        zh: form.value.description.zh
-    },
-    price: price,
-    category: form.value.category,
-    image: form.value.image,
-    active: form.value.active
+    const payload: ProductPayload = {
+      name: {
+        ru: form.value.name.ru.trim(),
+        kk: form.value.name.kk.trim(),
+        en: form.value.name.en.trim(),
+        zh: form.value.name.zh.trim()
+      },
+      description: {
+        ru: form.value.description.ru.trim(),
+        kk: form.value.description.kk.trim(),
+        en: form.value.description.en.trim(),
+        zh: form.value.description.zh.trim()
+      },
+      price: Number(form.value.price),
+      image_url: form.value.image_url,
+      is_active: form.value.is_active,
+      sort_order: Number(form.value.sort_order),
+      ...(form.value.category_id !== undefined
+        ? { category_id: form.value.category_id }
+        : {})
     }
-
-    const nextProducts = [...products.value]
 
     if (editingId.value !== null) {
-      const index = nextProducts.findIndex(
-        item => item.id === editingId.value
+      await apiFetch<Product>(
+        `/products/${encodeURIComponent(editingId.value)}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(payload)
+        }
       )
 
-      if (index === -1) {
-        errorMessage.value =
-          'Не удалось найти редактируемый товар.'
-        return
-      }
-
-      nextProducts[index] = productToSave
+      successMessage.value = 'Товар обновлён в PostgreSQL.'
     } else {
-      const nextId =
-        Math.max(0, ...nextProducts.map(item => item.id)) + 1
+      await apiFetch<Product>('/products', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      })
 
-      productToSave.id = nextId
-      nextProducts.push(productToSave)
+      successMessage.value = 'Товар добавлен в PostgreSQL.'
     }
 
-    // Сначала проверяем реальное сохранение.
-    if (!persistProducts(nextProducts)) {
-      return
-    }
-
-    // Только после успешной записи обновляем таблицу.
-    products.value = nextProducts
-
-    search.value = ''
-    categoryFilter.value = 'Все категории'
     modalOpen.value = false
+    imagePreview.value = ''
+    selectedImageName.value = ''
 
-    successMessage.value =
-      editingId.value === null
-        ? 'Товар успешно добавлен!'
-        : 'Товар успешно обновлён!'
+    page.value = 1
+    search.value = ''
+    statusFilter.value = 'all'
 
-    console.log('FORMA: товар сохранён', productToSave)
+    await loadProducts()
+    await loadCounts()
   } catch (error) {
-    console.error('Ошибка сохранения товара:', error)
-
-    errorMessage.value =
-      'Произошла ошибка при сохранении товара.'
+    formError.value =
+      'Не удалось сохранить товар: ' + getErrorMessage(error)
   } finally {
     saving.value = false
   }
 }
 
-function deleteProduct(product: Product) {
-  if (!confirm(`Удалить товар «${product.name.ru}»?`)) {
-    return
-  }
+async function deleteProduct(product: Product) {
+  if (!window.confirm(
+    `Удалить «${product.name.ru}» из базы данных?`
+  )) return
 
-  const nextProducts = products.value.filter(
-    item => item.id !== product.id
-  )
+  actionId.value = product.id
 
-  if (persistProducts(nextProducts)) {
-    products.value = nextProducts
+  try {
+    await adminRequest<void>(
+      `/products/${encodeURIComponent(product.id)}`,
+      { method: 'DELETE' }
+    )
+
     successMessage.value = 'Товар удалён.'
+    await loadProducts()
+    await loadCounts()
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    actionId.value = null
   }
 }
 
-function toggleStatus(product: Product) {
-  const nextProducts = products.value.map(item =>
-    item.id === product.id
-      ? { ...item, active: !item.active }
-      : item
-  )
+async function toggleStatus(product: Product) {
+  actionId.value = product.id
 
-  if (persistProducts(nextProducts)) {
-    products.value = nextProducts
+  try {
+    const current = await adminRequest<Product>(
+      `/products/${encodeURIComponent(product.id)}`
+    )
+
+    const payload: ProductPayload = {
+      name: current.name,
+      description: current.description,
+      price: current.price,
+      image_url: current.image_url,
+      is_active: !current.is_active,
+      sort_order: current.sort_order,
+      ...(current.category_id !== undefined
+        ? { category_id: current.category_id }
+        : {})
+    }
+
+    await apiFetch<Product>(
+      `/products/${encodeURIComponent(product.id)}`,
+      {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      }
+    )
+
+    successMessage.value = payload.is_active
+      ? 'Товар опубликован.'
+      : 'Товар скрыт.'
+
+    await loadProducts()
+    await loadCounts()
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    actionId.value = null
   }
 }
 
-function formatPrice(value: number) {
-  return new Intl.NumberFormat('ru-RU').format(value) + ' ₸'
+function formatPrice(price: number): string {
+  return new Intl.NumberFormat('ru-RU').format(price) + ' ₸'
+}
+
+function onImageError(event: Event) {
+  const image = event.target as HTMLImageElement
+  image.style.display = 'none'
 }
 </script>
 
 <template>
   <section class="admin-products">
-    <div class="toolbar">
-      <div class="filters">
-        <input
-          v-model="search"
-          type="search"
-          class="search-input"
-          placeholder="Поиск товаров..."
-        />
-
-        <select v-model="categoryFilter">
-          <option>Все категории</option>
-
-          <option
-            v-for="category in categories"
-            :key="category"
-          >
-            {{ category }}
-          </option>
-        </select>
+    <div class="products-top-actions">
+      <span class="products-hint">Управляйте ассортиментом, ценами и публикацией товаров</span>
+      <div class="products-action-buttons">
+        <button type="button" class="secondary-btn" :disabled="!products.length" @click="exportProductsCSV"><i class="bi bi-download"></i> Экспорт CSV</button>
+        <button type="button" class="primary-btn" @click="openCreate"><i class="bi bi-plus-lg"></i> Добавить товар</button>
       </div>
-
-      <button
-        type="button"
-        class="primary-btn"
-        @click="openCreate"
-      >
-        <i class="bi bi-plus-lg"></i>
-        Добавить товар
-      </button>
     </div>
-
-    <div class="demo-note">
-      Демоверсия: товары и фотографии сохраняются
-      в браузере. К базе данных пока не подключено.
+    <p v-if="productStatsLoading" class="products-hint">Обновляем показатели каталога...</p>
+    <div class="product-stat-grid">
+      <div class="product-stat"><strong>{{ allCount ?? '—' }}</strong><small>Всего товаров</small></div>
+      <div class="product-stat"><strong>{{ activeCount ?? '—' }}</strong><small>Опубликованы</small></div>
+      <div class="product-stat"><strong>{{ hiddenCount ?? '—' }}</strong><small>Скрыты</small></div>
     </div>
-
-    <p
-      v-if="successMessage && !modalOpen"
-      class="success-message"
-      role="status"
-    >
-      <i class="bi bi-check-circle"></i>
-      {{ successMessage }}
-    </p>
-
-    <p
-      v-if="errorMessage && !modalOpen"
-      class="error-message"
-      role="alert"
-    >
-      {{ errorMessage }}
-    </p>
-
+    <div class="product-tabs" role="group" aria-label="Фильтр товаров">
+      <button type="button" :class="{ active: selectedTab === 'all' }" @click="chooseTab('all')">Все товары {{ allCount ?? '' }}</button>
+      <button type="button" :class="{ active: selectedTab === 'active' }" @click="chooseTab('active')">Активные {{ activeCount ?? '' }}</button>
+      <button type="button" :class="{ active: selectedTab === 'hidden' }" @click="chooseTab('hidden')">Скрытые {{ hiddenCount ?? '' }}</button>
+    </div>
+    <form class="filters" @submit.prevent="applyFilters">
+      <div class="products-search"><i class="bi bi-search"></i><input v-model="search" type="search" placeholder="Поиск по названию..." aria-label="Поиск товаров" /></div>
+      <select v-model="statusFilter" aria-label="Статус товара" @change="applyFilters"><option value="all">Все статусы</option><option value="active">Активные</option><option value="hidden">Скрытые</option></select>
+      <button type="submit" class="secondary-btn">Найти</button>
+    </form>
+    <p v-if="successMessage" class="success-message" role="status">{{ successMessage }}</p>
+    <p v-if="errorMessage && !modalOpen" class="error-message" role="alert">{{ errorMessage }}</p>
     <div class="table-container">
       <table>
-        <thead>
-          <tr>
-            <th>Товар</th>
-            <th>Категория</th>
-            <th>Цена</th>
-            <th>Статус</th>
-            <th>Действия</th>
-          </tr>
-        </thead>
-
+        <thead><tr><th><input type="checkbox" aria-label="Выделить страницу" :checked="products.length > 0 && products.every(p => checkedIds.includes(p.id))" @change="toggleVisibleChecked" /></th><th>Товар</th><th>Цена, ₸</th><th>Переводы</th><th>Статус</th><th>Действия</th></tr></thead>
         <tbody>
-          <tr
-            v-for="product in filteredProducts"
-            :key="product.id"
-          >
-            <td>
-              <div class="product-info">
-                <div class="product-image">
-                  <img
-                    v-if="product.image"
-                    :src="product.image"
-                    :alt="product.name.ru"
-                  />
-
-                  <i
-                    v-else
-                    class="bi bi-image"
-                  ></i>
-                </div>
-
-                <div>
-                  <strong>{{ product.name.ru }}</strong>
-                  <small>ID: {{ product.id }}</small>
-                </div>
-              </div>
-            </td>
-
-            <td>{{ product.category }}</td>
-
-            <td class="price">
-              {{ formatPrice(product.price) }}
-            </td>
-
-            <td>
-              <button
-                type="button"
-                class="status"
-                :class="{ inactive: !product.active }"
-                @click="toggleStatus(product)"
-              >
-                {{ product.active ? 'Активен' : 'Скрыт' }}
-              </button>
-            </td>
-
-            <td>
-              <div class="actions">
-                <button
-                  type="button"
-                  title="Редактировать"
-                  @click="openEdit(product)"
-                >
-                  <i class="bi bi-pencil"></i>
-                </button>
-
-                <button
-                  type="button"
-                  class="delete-btn"
-                  title="Удалить"
-                  @click="deleteProduct(product)"
-                >
-                  <i class="bi bi-trash"></i>
-                </button>
-              </div>
-            </td>
-          </tr>
-
-          <tr v-if="filteredProducts.length === 0">
-            <td colspan="5" class="empty">
-              Товары не найдены
-            </td>
-          </tr>
+          <tr v-if="loading"><td colspan="6" class="empty">Загрузка товаров...</td></tr>
+          <template v-else>
+            <tr v-for="product in products" :key="product.id">
+              <td><input type="checkbox" :checked="checkedIds.includes(product.id)" :aria-label="`Выбрать ${product.name.ru}`" @change="toggleChecked(product.id)" /></td>
+              <td><div class="product-cell"><div class="product-image"><i class="bi bi-image"></i><img v-if="product.image_url && product.image_url !== PLACEHOLDER" :src="product.image_url" :alt="product.name.ru" @error="onImageError" /></div><div class="product-details"><strong>{{ product.name.ru }}</strong><small>{{ product.id.slice(0, 8) }} · RU / KZ / EN / 中文</small></div></div></td>
+              <td class="price">{{ formatPrice(product.price) }}</td>
+              <td><div class="translations"><span v-for="lang in languages" :key="lang.code" :class="{ complete: Boolean(product.name[lang.code] && product.description[lang.code]) }">{{ lang.code.toUpperCase() }}</span></div></td>
+              <td><button type="button" class="status" :class="{ inactive: !product.is_active }" :disabled="actionId === product.id" @click="toggleStatus(product)">{{ product.is_active ? 'Активен' : 'Скрыт' }}</button></td>
+              <td><div class="actions"><button type="button" title="Редактировать" :disabled="actionId !== null" @click="openEdit(product)"><i class="bi bi-pencil"></i></button><button type="button" class="delete-btn" title="Удалить" :disabled="actionId !== null" @click="deleteProduct(product)"><i class="bi bi-trash"></i></button></div></td>
+            </tr>
+            <tr v-if="!products.length"><td colspan="6" class="empty">Товары не найдены</td></tr>
+          </template>
         </tbody>
       </table>
     </div>
-
-    <!-- Модальное окно -->
+    <div class="mobile-products">
+      <p v-if="loading">Загрузка товаров...</p>
+      <article v-for="product in products" :key="product.id" class="mobile-product-card">
+        <div class="mobile-product-image"><img v-if="product.image_url && product.image_url !== PLACEHOLDER" :src="product.image_url" :alt="product.name.ru" @error="onImageError" /><i v-else class="bi bi-image"></i><span :class="{ inactive: !product.is_active }">{{ product.is_active ? 'Активен' : 'Скрыт' }}</span></div>
+        <div class="mobile-product-details"><strong>{{ product.name.ru }}</strong><small>{{ product.id.slice(0, 8) }}</small><div class="mobile-product-price"><b>{{ formatPrice(product.price) }}</b></div><div class="mobile-product-foot"><span>RU / KZ / EN / 中文</span><div><button type="button" @click="openEdit(product)" aria-label="Редактировать"><i class="bi bi-pencil"></i></button><button type="button" @click="toggleStatus(product)" :disabled="actionId !== null" aria-label="Изменить статус"><i class="bi bi-eye"></i></button><button type="button" @click="deleteProduct(product)" :disabled="actionId !== null" aria-label="Удалить"><i class="bi bi-trash"></i></button></div></div></div>
+      </article>
+    </div>
+    <div class="pagination"><span>{{ pageStart }}–{{ pageEnd }} из {{ total }} товаров</span><div class="pagination-actions"><button type="button" :disabled="page <= 1 || loading" @click="changePage(-1)">Назад</button><span>{{ page }} / {{ totalPages }}</span><button type="button" :disabled="page >= totalPages || loading" @click="changePage(1)">Далее</button></div></div>
     <div
       v-if="modalOpen"
       class="modal-backdrop"
@@ -530,15 +709,11 @@ function formatPrice(value: number) {
         class="editor-modal"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="product-editor-title"
+        aria-labelledby="editor-title"
       >
         <div class="modal-header">
-          <h2 id="product-editor-title">
-            {{
-              editingId === null
-                ? 'Добавить товар'
-                : 'Редактировать товар'
-            }}
+          <h2 id="editor-title">
+            {{ editingId ? 'Редактировать товар' : 'Добавить товар' }}
           </h2>
 
           <button
@@ -551,18 +726,13 @@ function formatPrice(value: number) {
           </button>
         </div>
 
-        <form
-          novalidate
-          @submit.prevent="saveProduct"
-        >
+        <form novalidate @submit.prevent="saveProduct">
           <div class="language-tabs">
             <button
               v-for="lang in languages"
               :key="lang.code"
               type="button"
-              :class="{
-                active: activeLanguage === lang.code
-              }"
+              :class="{ active: activeLanguage === lang.code }"
               @click="activeLanguage = lang.code"
             >
               {{ lang.label }}
@@ -571,145 +741,155 @@ function formatPrice(value: number) {
 
           <div class="form-fields">
             <label>
-              Название товара
-              ({{ activeLanguage.toUpperCase() }})
-
+              Название товара ({{ activeLanguage.toUpperCase() }})
               <input
                 v-model="form.name[activeLanguage]"
                 type="text"
-                placeholder="Название товара"
+                maxlength="150"
+                placeholder="Введите название"
               />
             </label>
 
-            <label>
-              Описание товара
-              ({{ activeLanguage.toUpperCase() }})
+            <p
+              v-if="fieldErrors[`name.${activeLanguage}`]"
+              class="field-error"
+            >
+              {{
+                fieldErrorText(
+                  fieldErrors[`name.${activeLanguage}`] ?? ''
+                )
+              }}
+            </p>
 
+            <label>
+              Описание ({{ activeLanguage.toUpperCase() }})
               <textarea
                 v-model="form.description[activeLanguage]"
-                rows="3"
-                placeholder="Описание товара"
+                maxlength="1000"
+                rows="4"
+                placeholder="Введите описание товара"
               ></textarea>
             </label>
+
+            <p
+              v-if="fieldErrors[`description.${activeLanguage}`]"
+              class="field-error"
+            >
+              {{
+                fieldErrorText(
+                  fieldErrors[`description.${activeLanguage}`] ?? ''
+                )
+              }}
+            </p>
 
             <div class="form-row">
               <label>
                 Цена, ₸
-
                 <input
                   v-model.number="form.price"
                   type="number"
-                  min="1"
-                  placeholder="150000"
+                  min="0"
+                  step="1"
                 />
               </label>
 
               <label>
-                Категория
-
-                <select v-model="form.category">
-                  <option
-                    v-for="category in categories"
-                    :key="category"
-                  >
-                    {{ category }}
-                  </option>
-                </select>
+                Порядок сортировки
+                <input
+                  v-model.number="form.sort_order"
+                  type="number"
+                  step="1"
+                />
               </label>
             </div>
 
-            <!-- Загрузка фотографии -->
             <div class="upload-section">
-              <span class="field-title">
-                Фотография товара
-              </span>
+              <strong>Фотография товара</strong>
 
               <label class="upload-area">
-                <i class="bi bi-cloud-arrow-up upload-icon"></i>
-
-                <strong>Выбрать фотографию</strong>
+                <i class="bi bi-cloud-arrow-up"></i>
 
                 <span>
-                  Нажмите, чтобы открыть файлы компьютера
+                  {{
+                    uploading
+                      ? 'Загрузка фотографии...'
+                      : 'Выбрать фотографию с компьютера'
+                  }}
                 </span>
 
-                <small>
-                  PNG, JPG, WEBP — до 1,5 МБ
-                </small>
+                <small>PNG, JPG или WEBP — до 5 МБ</small>
 
                 <input
                   type="file"
                   accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
-                  :disabled="imageLoading"
+                  :disabled="uploading || saving"
                   @change="handleImageUpload"
                 />
               </label>
 
-              <p v-if="imageLoading" class="uploading">
-                Загрузка фотографии...
-              </p>
-
-              <div
-                v-if="form.image"
-                class="image-preview"
-              >
+              <div v-if="imagePreview" class="image-preview">
                 <img
-                  :src="form.image"
-                  alt="Предпросмотр фотографии товара"
+                  :src="imagePreview"
+                  alt="Предпросмотр товара"
                 />
 
-                <button
-                  type="button"
-                  class="remove-image"
-                  @click="removeImage"
-                >
-                  <i class="bi bi-trash"></i>
-                  Удалить фото
-                </button>
+                <div class="preview-info">
+                  <span v-if="selectedImageName">
+                    {{ selectedImageName }}
+                  </span>
+
+                  <span v-if="uploadSuccess" class="uploaded-status">
+                    <i class="bi bi-check-circle"></i>
+                    Фотография загружена на сервер
+                  </span>
+
+                  <button
+                    type="button"
+                    class="remove-image"
+                    @click="removeImage"
+                  >
+                    <i class="bi bi-trash"></i>
+                    Убрать фото
+                  </button>
+                </div>
               </div>
+
+              <p class="image-hint">
+                Фото загружается на Go-сервер после выбора файла.
+                Адрес сохраняется вместе с товаром.
+              </p>
             </div>
 
             <label class="checkbox-label">
               <input
-                v-model="form.active"
+                v-model="form.is_active"
                 type="checkbox"
               />
-
-              Показывать товар
+              Показывать товар на сайте
             </label>
 
-            <p
-              v-if="errorMessage"
-              class="error-message"
-              role="alert"
-            >
-              {{ errorMessage }}
+            <p v-if="formError" class="error-message" role="alert">
+              {{ formError }}
             </p>
           </div>
 
           <div class="modal-actions">
             <button
               type="button"
-              class="cancel-btn"
+              class="secondary-btn"
               @click="closeModal"
             >
               Отмена
             </button>
 
-            <!-- Прямой вызов функции: не зависит от submit -->
             <button
               type="button"
               class="primary-btn"
-              :disabled="saving || imageLoading"
-              @click.stop="saveProduct"
+              :disabled="saving || uploading"
+              @click="saveProduct"
             >
               <i class="bi bi-check-lg"></i>
-
-              {{
-                saving
-                  ? 'Сохранение...'
-                  : 'Сохранить товар'
-              }}
+              {{ saving ? 'Сохранение...' : 'Сохранить товар' }}
             </button>
           </div>
         </form>
@@ -723,10 +903,7 @@ function formatPrice(value: number) {
   width: 100%;
 }
 
-button,
-input,
-select,
-textarea {
+button, input, select, textarea {
   font: inherit;
 }
 
@@ -734,141 +911,178 @@ button {
   cursor: pointer;
 }
 
-.toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 15px;
-  margin-bottom: 16px;
+button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
 }
 
-.filters {
+.toolbar, .filters, .pagination, .pagination-actions {
   display: flex;
+  align-items: center;
   gap: 12px;
 }
 
-.search-input,
-.filters select {
-  background: white;
-  border: 1px solid #e6e3de;
-  border-radius: 8px;
+.toolbar, .pagination {
+  justify-content: space-between;
+}
+
+.toolbar {
+  margin-bottom: 16px;
+}
+
+.filters input, .filters select, .form-fields input:not([type="checkbox"]):not([type="file"]), .form-fields textarea {
+  box-sizing: border-box;
+  width: 100%;
   padding: 12px;
+  border: 1px solid #e4e1dc;
+  border-radius: 8px;
+  background: white;
 }
 
-.search-input {
-  min-width: 220px;
+.filters input {
+  min-width: 200px;
 }
 
-.primary-btn {
+.primary-btn, .secondary-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 9px;
-  border: 0;
-  background: #bd603b;
-  color: white;
+  padding: 12px 17px;
   border-radius: 8px;
-  padding: 12px 18px;
+  font-size: 12px;
   font-weight: 600;
 }
 
-.primary-btn:hover {
-  background: #a74d2d;
+.primary-btn {
+  border: 0;
+  background: #bd603b;
+  color: white;
 }
 
-.primary-btn:disabled {
-  opacity: .55;
-  cursor: not-allowed;
+.secondary-btn {
+  border: 1px solid #e4e1dc;
+  background: #f5f3ef;
+  color: #292d29;
 }
 
-.demo-note {
+.info-note, .image-hint {
   padding: 12px;
-  margin-bottom: 16px;
   border-radius: 8px;
-  background: #fff8e8;
-  color: #94733d;
+  background: #f1f7f2;
+  color: #477453;
   font-size: 12px;
 }
 
-.success-message,
-.error-message {
+.info-note {
+  margin-bottom: 16px;
+}
+
+.success-message, .error-message {
   padding: 12px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .success-message {
-  background: #e7f6ec;
+  background: #e8f6ed;
   color: #237b49;
 }
 
-.error-message {
+.error-message, .field-error {
   background: #fff0ed;
   color: #b83e30;
 }
 
+.field-error {
+  margin: -8px 0 0;
+  font-size: 11px;
+}
+
 .table-container {
-  background: white;
-  border: 1px solid #e9e6e2;
-  border-radius: 12px;
   overflow-x: auto;
+  background: white;
+  border: 1px solid #ebe8e2;
+  border-radius: 12px;
 }
 
 table {
   width: 100%;
-  min-width: 680px;
+  min-width: 660px;
   border-collapse: collapse;
   text-align: left;
 }
 
-th,
-td {
-  padding: 16px;
-  border-bottom: 1px solid #f1efec;
+th, td {
+  padding: 15px;
+  border-bottom: 1px solid #efede9;
   font-size: 12px;
 }
 
 th {
-  color: #888;
   background: #faf9f7;
+  color: #888;
+  font-weight: 500;
 }
 
-.product-info {
+.product-cell {
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
-.product-info strong {
-  display: block;
-}
-
-.product-info small {
-  display: block;
-  margin-top: 5px;
-  color: #999;
-}
-
 .product-image {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 56px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 55px;
   height: 50px;
   flex-shrink: 0;
-  background: #f1f1ef;
-  border-radius: 8px;
   overflow: hidden;
+  border-radius: 8px;
+  background: #eee;
+  color: #aaa;
 }
 
 .product-image img {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
+.product-details strong, .product-details small {
+  display: block;
+}
+
+.product-details small {
+  margin-top: 6px;
+  color: #999;
+}
+
 .price {
   font-weight: 700;
+}
+
+.translations {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.translations span {
+  padding: 5px;
+  border-radius: 4px;
+  background: #eee;
+  color: #aaa;
+  font-size: 10px;
+}
+
+.translations span.complete {
+  background: #e4f4e9;
+  color: #36885a;
 }
 
 .status {
@@ -901,9 +1115,22 @@ th {
 }
 
 .empty {
-  text-align: center;
   padding: 35px;
+  text-align: center;
   color: #999;
+}
+
+.pagination {
+  padding: 18px 0;
+  color: #888;
+  font-size: 12px;
+}
+
+.pagination-actions button {
+  padding: 9px 13px;
+  border: 1px solid #e5e2dc;
+  border-radius: 7px;
+  background: white;
 }
 
 .modal-backdrop {
@@ -940,22 +1167,23 @@ th {
 }
 
 .close-btn {
-  background: transparent;
   border: 0;
+  background: transparent;
+  font-size: 17px;
 }
 
 .language-tabs {
   display: flex;
-  gap: 8px;
   flex-wrap: wrap;
+  gap: 8px;
   padding: 20px 25px 0;
 }
 
 .language-tabs button {
   padding: 9px 13px;
-  background: white;
   border: 1px solid #e5e5e5;
   border-radius: 7px;
+  background: white;
 }
 
 .language-tabs button.active {
@@ -979,20 +1207,15 @@ th {
   font-weight: 600;
 }
 
-.form-fields input:not([type="checkbox"]):not([type="file"]),
-.form-fields select,
-.form-fields textarea {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 12px;
-  border: 1px solid #e5e5e5;
-  border-radius: 8px;
-}
-
 .form-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 15px;
+}
+
+.form-fields .checkbox-label {
+  flex-direction: row !important;
+  align-items: center;
 }
 
 .upload-section {
@@ -1001,9 +1224,8 @@ th {
   gap: 10px;
 }
 
-.field-title {
+.upload-section strong {
   font-size: 12px;
-  font-weight: 600;
 }
 
 .upload-area {
@@ -1013,8 +1235,7 @@ th {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 145px;
-  padding: 20px;
+  min-height: 135px;
   border: 2px dashed #d9c0b5;
   border-radius: 10px;
   background: #fdf9f6;
@@ -1022,24 +1243,13 @@ th {
   cursor: pointer;
 }
 
-.upload-area:hover {
-  border-color: #bd603b;
-  background: #fff5ef;
-}
-
-.upload-icon {
-  font-size: 30px;
+.upload-area i {
   color: #bd603b;
+  font-size: 28px;
 }
 
-.upload-area strong {
-  font-size: 13px;
-}
-
-.upload-area span,
-.upload-area small {
-  color: #888;
-  font-size: 11px;
+.upload-area small, .upload-area span {
+  font-size: 12px;
 }
 
 .upload-area input[type="file"] {
@@ -1049,11 +1259,6 @@ th {
   height: 100%;
   opacity: 0;
   cursor: pointer;
-}
-
-.uploading {
-  font-size: 12px;
-  color: #bd603b;
 }
 
 .image-preview {
@@ -1067,25 +1272,29 @@ th {
 
 .image-preview img {
   width: 110px;
-  height: 95px;
+  height: 90px;
   object-fit: contain;
-  background: #f6f5f2;
-  border-radius: 7px;
 }
 
-.remove-image {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  border: 0;
-  background: transparent;
-  color: #c44c42;
+.preview-info {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 12px;
 }
 
-.form-fields .checkbox-label {
-  flex-direction: row !important;
-  align-items: center;
+.uploaded-status {
+  color: #237b49;
+  font-weight: 600;
+}
+
+.remove-image {
+  border: 0;
+  background: transparent;
+  color: #c44c42;
+  text-align: left;
 }
 
 .modal-actions {
@@ -1096,42 +1305,289 @@ th {
   border-top: 1px solid #eee;
 }
 
-.cancel-btn {
-  padding: 12px 18px;
-  border: 0;
-  border-radius: 8px;
-  background: #f1f0ed;
-}
-
 @media (max-width: 650px) {
-  .toolbar,
-  .filters {
-    flex-direction: column;
+  .toolbar, .filters {
     align-items: stretch;
+    flex-direction: column;
   }
-
-  .search-input {
+  .filters input {
     min-width: 0;
   }
-
   .form-row {
     grid-template-columns: 1fr;
   }
-
-  .modal-header,
-  .form-fields,
-  .modal-actions {
+  .modal-header, .form-fields, .modal-actions {
     padding-left: 16px;
     padding-right: 16px;
   }
-
   .language-tabs {
     padding-left: 16px;
     padding-right: 16px;
   }
-
   .modal-actions {
     flex-direction: column;
+  }
+}
+
+/* Dashboard-style catalog: preserves existing editor and API methods. */ .products-top-actions {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  margin-bottom:16px
+}
+
+.products-hint {
+  color:#90918b;
+  font-size:12px
+}
+
+.products-action-buttons {
+  display:flex;
+  gap:9px
+}
+
+.product-stat-grid {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:10px;
+  margin:18px 0
+}
+
+.product-stat {
+  padding:17px 15px;
+  background:white;
+  border:1px solid #ebe7e2;
+  border-radius:9px;
+  display:flex;
+  flex-direction:column;
+  gap:9px
+}
+
+.product-stat strong {
+  font-size:25px
+}
+
+.product-stat small {
+  color:#92928b;
+  font-size:11px
+}
+
+.product-tabs {
+  display:flex;
+  gap:25px;
+  border-bottom:1px solid #e6e2dc;
+  overflow:auto;
+  margin-bottom:14px
+}
+
+.product-tabs button {
+  border:0;
+  background:transparent;
+  padding:12px 0;
+  white-space:nowrap;
+  color:#97958f;
+  font-size:11px;
+  border-bottom:2px solid transparent
+}
+
+.product-tabs button.active {
+  border-bottom-color:#bd603b;
+  color:#252924;
+  font-weight:700
+}
+
+.products-search {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  flex:1;
+  background:#fff;
+  border:1px solid #e7e4e0;
+  border-radius:8px;
+  padding-left:12px
+}
+
+.products-search input {
+  min-width:0!important;
+  border:0!important;
+  background:transparent!important;
+  flex:1;
+  outline:0
+}
+
+.filters {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin-bottom:17px
+}
+
+.filters select {
+  min-width:140px
+}
+
+.table-container {
+  border:1px solid #eae8e2
+}
+
+.table-container th {
+  background:#f0efec;
+  font-size:10px
+}
+
+.table-container td {
+  font-size:11px
+}
+
+.product-image {
+  width:72px;
+  height:56px
+}
+
+.product-details strong {
+  font-size:12px
+}
+
+.product-details small {
+  font-size:10px
+}
+
+.mobile-products {
+  display:none
+}
+
+.mobile-product-card {
+  background:white;
+  border:1px solid #eae6df;
+  border-radius:10px;
+  overflow:hidden
+}
+
+.mobile-product-image {
+  position:relative;
+  height:150px;
+  background:#f0eee9;
+  display:grid;
+  place-items:center
+}
+
+.mobile-product-image img {
+  width:100%;
+  height:100%;
+  object-fit:cover
+}
+
+.mobile-product-image>span {
+  position:absolute;
+  left:12px;
+  top:12px;
+  background:#f7e8df;
+  color:#bd603b;
+  padding:6px 11px;
+  border-radius:5px;
+  font-size:10px
+}
+
+.mobile-product-image>span.inactive {
+  background:#eee;
+  color:#898989
+}
+
+.mobile-product-details {
+  padding:12px
+}
+
+.mobile-product-details strong,.mobile-product-details small {
+  display:block
+}
+
+.mobile-product-details strong {
+  font-size:12px
+}
+
+.mobile-product-details small {
+  font-size:10px;
+  color:#999;
+  margin:5px 0
+}
+
+.mobile-product-price {
+  padding:9px 0;
+  font-size:15px
+}
+
+.mobile-product-foot {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  border-top:1px solid #eee;
+  padding-top:9px;
+  color:#999;
+  font-size:10px
+}
+
+.mobile-product-foot button {
+  border:0;
+  background:transparent;
+  color:#7a6c61;
+  padding:6px
+}
+
+.mobile-product-foot>div {
+  display:flex
+}
+
+@media(max-width:800px) {
+  .products-top-actions {
+    flex-direction:column;
+    align-items:flex-start
+  }
+  .table-container {
+    display:none
+  }
+  .mobile-products {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:12px
+  }
+  .filters {
+    flex-wrap:wrap
+  }
+  .products-search {
+    flex:1 1 100%
+  }
+  .product-tabs {
+    gap:18px
+  }
+  .product-stat {
+    padding:12px
+  }
+  .product-stat strong {
+    font-size:21px
+  }
+}
+
+@media(max-width:440px) {
+  .mobile-products {
+    grid-template-columns:1fr
+  }
+  .products-action-buttons {
+    width:100%
+  }
+  .products-action-buttons button {
+    flex:1
+  }
+  .product-stat-grid {
+    gap:7px
+  }
+  .product-stat small {
+    font-size:10px
+  }
+}
+@media (min-width:361px) and (max-width:440px) {
+  .mobile-products {
+    grid-template-columns: repeat(2,minmax(0,1fr));
   }
 }
 </style>

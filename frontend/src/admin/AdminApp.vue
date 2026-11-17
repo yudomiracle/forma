@@ -1,9 +1,9 @@
-
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import AdminProducts from './pages/AdminProducts.vue'
 import AdminCategories from './pages/AdminCategories.vue'
 import AdminOrders from './pages/AdminOrders.vue'
+import AdminPartners from './pages/AdminPartners.vue'
 import { adminLogout, adminRequest } from './api'
 
 type Section =
@@ -14,12 +14,7 @@ type Section =
   | 'partners'
   | 'content'
 
-interface OrderSummary {
-  telegram_sent: boolean
-}
-
-interface OrdersResponse {
-  items: OrderSummary[]
+interface OrdersCountResponse {
   new_count: number
 }
 
@@ -29,75 +24,54 @@ const emit = defineEmits<{
 
 const activeSection = ref<Section>('overview')
 const mobileMenuOpen = ref(false)
-const newOrdersCount = ref<number | null>(null)
+const newOrdersCount = ref(0)
 const topSearch = ref('')
 const ordersSearch = ref('')
-const searchVersion = ref(0)
-
-const telegramStatus = ref<
-  'unknown' | 'sent' | 'failed'
->('unknown')
+const telegramState = ref<'sent' | 'unknown'>('unknown')
 
 const menuItems: {
   id: Section
-  title: string
+  label: string
   icon: string
 }[] = [
-  { id: 'overview', title: 'Обзор', icon: 'bi-grid-1x2' },
-  { id: 'products', title: 'Товары', icon: 'bi-box-seam' },
-  { id: 'categories', title: 'Категории', icon: 'bi-tags' },
-  { id: 'orders', title: 'Заявки', icon: 'bi-chat-square-text' },
-  { id: 'partners', title: 'Партнёры', icon: 'bi-people' },
-  { id: 'content', title: 'Контент сайта', icon: 'bi-file-text' }
+  { id: 'overview', label: 'Обзор', icon: 'bi-grid-1x2' },
+  { id: 'products', label: 'Товары', icon: 'bi-box-seam' },
+  { id: 'categories', label: 'Категории', icon: 'bi-tags' },
+  { id: 'orders', label: 'Заявки', icon: 'bi-clipboard-check' },
+  { id: 'partners', label: 'Партнёры', icon: 'bi-people' },
+  { id: 'content', label: 'Контент сайта', icon: 'bi-file-text' }
 ]
 
-const currentTitle = computed(() => {
-  return menuItems.find(
-    item => item.id === activeSection.value
-  )?.title ?? 'Обзор'
-})
+const currentTitle = computed(() =>
+  menuItems.find(item => item.id === activeSection.value)?.label ?? 'Обзор'
+)
 
-const telegramDescription = computed(() => {
-  if (telegramStatus.value === 'sent') {
-    return 'Отправка уведомлений подтверждена'
-  }
-
-  if (telegramStatus.value === 'failed') {
-    return 'Ошибка последней отправки'
-  }
-
-  return 'Подключение не проверено'
-})
-
-const telegramHeading = computed(() => {
-  return telegramStatus.value === 'sent'
-    ? 'Telegram: уведомления работают'
-    : 'Telegram: статус неизвестен'
-})
-
-const stats = [
+const demoStats = [
   {
-    title: 'Товаров в каталоге',
+    label: 'Товаров в каталоге',
     value: '48',
-    icon: 'bi-box-seam'
+    icon: 'bi-box-seam',
+    change: 'Демонстрация'
   },
   {
-    title: 'Выручка',
+    label: 'Выручка',
     value: '4,8 млн ₸',
-    icon: 'bi-cash-stack'
+    icon: 'bi-cash-stack',
+    change: 'Демонстрация'
   },
   {
-    title: 'Конверсия',
+    label: 'Конверсия',
     value: '8,4%',
-    icon: 'bi-graph-up-arrow'
+    icon: 'bi-graph-up-arrow',
+    change: 'Демонстрация'
   }
 ]
 
-const activities = [
-  'Новая заявка от клиента',
-  'Изменение статуса заявки',
-  'Добавление товара',
-  'Обновление каталога'
+const demoActivities = [
+  'Получена новая заявка',
+  'Добавлен товар в каталог',
+  'Обновлена информация о товаре',
+  'Изменён статус заявки'
 ]
 
 const chartValues = [
@@ -114,23 +88,35 @@ const chartPoints = computed(() =>
 )
 
 onMounted(() => {
-  void loadOverview()
+  void refreshNewOrdersCount()
 })
 
-async function loadOverview() {
+async function refreshNewOrdersCount() {
   try {
-    const response = await adminRequest<OrdersResponse>(
+    const response = await adminRequest<OrdersCountResponse>(
       '/orders?page=1'
     )
 
     newOrdersCount.value = response.new_count
-
-    if (response.items.some(order => order.telegram_sent)) {
-      telegramStatus.value = 'sent'
-    }
   } catch (error) {
-    console.error('Ошибка получения заявок:', error)
+    console.error('Не удалось загрузить счётчик заявок:', error)
   }
+}
+
+function handleNewCountChange(count: number) {
+  newOrdersCount.value = count
+}
+
+function searchPanel() {
+  const query = topSearch.value.trim()
+  if (!query) return
+  ordersSearch.value = query
+  activeSection.value = 'orders'
+  mobileMenuOpen.value = false
+}
+
+function handleTelegramSent() {
+  telegramState.value = 'sent'
 }
 
 function navigate(section: Section) {
@@ -138,34 +124,14 @@ function navigate(section: Section) {
   mobileMenuOpen.value = false
 
   if (section === 'overview') {
-    void loadOverview()
+    void refreshNewOrdersCount()
   }
 }
 
-function searchPanel() {
-  const query = topSearch.value.trim()
-
-  if (!query) return
-
-  ordersSearch.value = query
-  searchVersion.value += 1
-  navigate('orders')
-}
-
-function handleNewCount(count: number) {
-  newOrdersCount.value = count
-}
-
-function handleTelegramSent() {
-  telegramStatus.value = 'sent'
-}
-
 async function logout() {
-  const confirmed = window.confirm(
-    'Вы действительно хотите выйти из FORMA Admin?'
-  )
-
-  if (!confirmed) return
+  if (!window.confirm('Выйти из админки FORMA?')) {
+    return
+  }
 
   try {
     await adminLogout()
@@ -179,52 +145,20 @@ async function logout() {
 
 <template>
   <div class="admin-layout">
-    <!-- БОКОВОЕ МЕНЮ -->
     <aside
       class="sidebar"
       :class="{ open: mobileMenuOpen }"
     >
-      <!-- ФИРМЕННЫЙ ЛОГОТИП -->
       <div class="sidebar-brand">
-        <div class="brand-icon" aria-hidden="true">
-          <svg
-            viewBox="0 0 32 32"
-            width="26"
-            height="26"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <path
-              d="M16 3.5 27 9.7v12.6L16 28.5 5 22.3V9.7L16 3.5Z"
-              stroke="white"
-              stroke-width="1.7"
-              stroke-linejoin="round"
-            />
-            <path
-              d="M5 9.7 16 16l11-6.3M16 16v12.5"
-              stroke="white"
-              stroke-width="1.7"
-              stroke-linejoin="round"
-            />
-            <path
-              d="M11 7 22 13.3"
-              stroke="white"
-              stroke-width="1.3"
-              opacity=".65"
-            />
-          </svg>
-        </div>
-
-        <span class="brand-name">
-          forma<span class="brand-dot">.</span>
-        </span>
+        <div class="brand-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></div>
+        <span>forma<span class="brand-period">.</span></span>
       </div>
 
-      <div class="menu-heading">
-        УПРАВЛЕНИЕ
+      <div class="menu-label">
+        ГЛАВНОЕ МЕНЮ
       </div>
 
-      <nav class="sidebar-nav" aria-label="Меню администратора">
+      <nav class="sidebar-nav">
         <button
           v-for="item in menuItems"
           :key="item.id"
@@ -234,11 +168,11 @@ async function logout() {
           @click="navigate(item.id)"
         >
           <i :class="['bi', item.icon]"></i>
-          <span>{{ item.title }}</span>
+          <span>{{ item.label }}</span>
 
           <span
-            v-if="item.id === 'orders' && newOrdersCount !== null && newOrdersCount > 0"
-            class="orders-count"
+            v-if="item.id === 'orders' && newOrdersCount > 0"
+            class="menu-count"
           >
             {{ newOrdersCount }}
           </span>
@@ -246,30 +180,16 @@ async function logout() {
       </nav>
 
       <div class="sidebar-bottom">
-        <!-- TELEGRAM -->
-        <div class="telegram-card">
-          <div class="telegram-title">
-            <span
-              class="telegram-dot"
-              :class="{ connected: telegramStatus === 'sent' }"
-            ></span>
-            <strong>{{ telegramHeading }}</strong>
+        <div class="telegram-indicator">
+          <span class="telegram-dot" :class="{ sent: telegramState === 'sent' }"></span>
+          <div>
+            <strong>Telegram · уведомления</strong>
+            <small>{{ telegramState === 'sent' ? 'Последняя отправка подтверждена' : 'Соединение не проверено' }}</small>
           </div>
-
-          <small>{{ telegramDescription }}</small>
-
-          <button
-            type="button"
-            class="telegram-link"
-            @click="navigate('orders')"
-          >
-            Проверить заявки
-            <i class="bi bi-arrow-right"></i>
-          </button>
         </div>
-
         <div class="admin-profile">
-          <div class="avatar">AK</div>
+          <div class="avatar">A</div>
+
           <div>
             <strong>Администратор</strong>
             <small>FORMA Admin</small>
@@ -287,7 +207,6 @@ async function logout() {
       </div>
     </aside>
 
-    <!-- ЗАТЕМНЕНИЕ ДЛЯ ТЕЛЕФОНА -->
     <div
       v-if="mobileMenuOpen"
       class="mobile-overlay"
@@ -295,7 +214,6 @@ async function logout() {
     ></div>
 
     <div class="main-area">
-      <!-- ВЕРХНЯЯ ПАНЕЛЬ -->
       <header class="topbar">
         <div class="topbar-left">
           <button
@@ -307,83 +225,28 @@ async function logout() {
             <i class="bi bi-list"></i>
           </button>
 
-          <div class="mobile-brand">
-            <span class="mobile-brand-icon">
-              <i class="bi bi-box-seam"></i>
-            </span>
-            <strong>forma.</strong>
-          </div>
-
-          <div class="breadcrumbs">
+          <div class="topbar-breadcrumb">
             <span>Панель управления</span>
             <strong>{{ currentTitle }}</strong>
           </div>
         </div>
 
         <div class="topbar-right">
-          <!-- ПОИСК -->
-          <form
-            class="top-search"
-            @submit.prevent="searchPanel"
-          >
-            <button
-              type="submit"
-              aria-label="Искать заявки"
-            >
-              <i class="bi bi-search"></i>
-            </button>
-
-            <input
-              v-model="topSearch"
-              type="search"
-              placeholder="Поиск по заявкам..."
-              aria-label="Поиск по заявкам"
-            />
+          <form class="topbar-search" @submit.prevent="searchPanel">
+            <i class="bi bi-search"></i>
+            <input v-model="topSearch" aria-label="Поиск по заявкам" placeholder="Поиск по заявкам..." />
           </form>
-
-          <button
-            type="button"
-            class="notification-button"
-            title="Открыть заявки"
-            aria-label="Открыть заявки"
-            @click="navigate('orders')"
-          >
-            <i class="bi bi-bell"></i>
-            <span
-              v-if="newOrdersCount !== null && newOrdersCount > 0"
-              class="notification-dot"
-            ></span>
-          </button>
-
-          <div class="top-avatar">AK</div>
+          <button class="topbar-bell" type="button" @click="navigate('orders')" title="Заявки"><i class="bi bi-bell"></i></button>
+          <span class="admin-name">Администратор</span>
+          <div class="topbar-avatar">A</div>
         </div>
       </header>
 
-      <!-- СОДЕРЖИМОЕ -->
       <main class="dashboard">
         <div class="page-heading">
           <div>
             <h1>{{ currentTitle }}</h1>
-
-            <p v-if="activeSection === 'overview'">
-              Общая информация о работе FORMA
-            </p>
-
-            <p v-else-if="activeSection === 'products'">
-              Управляйте ассортиментом, ценами и публикацией товаров
-            </p>
-
-            <p v-else-if="activeSection === 'orders'">
-              Обращения клиентов и коммерческие предложения
-            </p>
-
-            <p v-else-if="activeSection === 'partners'">
-              Управление партнёрами компании
-            </p>
-
-            <p v-else>
-              Редактирование информации на сайте
-            </p>
+            <p>Управление интернет-каталогом FORMA</p>
           </div>
 
           <button
@@ -397,15 +260,15 @@ async function logout() {
           </button>
         </div>
 
-        <!-- ОБЗОР -->
+        <!-- Dashboard -->
         <template v-if="activeSection === 'overview'">
-          <p class="demo-note">
-            На главной странице показатели товаров, выручки,
-            конверсии и график пока демонстрационные.
-            Счётчик новых заявок поступает из API.
-          </p>
+          <div class="demo-notice">
+            На главной странице график, выручка, конверсия
+            и последние заявки пока демонстрационные.
+            Реальные заявки находятся в разделе «Заявки».
+          </div>
 
-          <div class="stats-grid">
+          <section class="stats-grid">
             <div class="stat-card">
               <div class="stat-top">
                 <span>Новые заявки</span>
@@ -413,40 +276,47 @@ async function logout() {
               </div>
 
               <div class="stat-value">
-                {{ newOrdersCount === null ? '—' : newOrdersCount }}
+                {{ newOrdersCount }}
               </div>
 
-              <small>Данные из PostgreSQL</small>
+              <div class="real-data-label">
+                Данные из PostgreSQL
+              </div>
             </div>
 
             <div
-              v-for="stat in stats"
-              :key="stat.title"
+              v-for="stat in demoStats"
+              :key="stat.label"
               class="stat-card"
             >
               <div class="stat-top">
-                <span>{{ stat.title }}</span>
+                <span>{{ stat.label }}</span>
                 <i :class="['bi', stat.icon]"></i>
               </div>
 
-              <div class="stat-value">{{ stat.value }}</div>
-              <small class="demo-label">Демонстрация</small>
-            </div>
-          </div>
+              <div class="stat-value">
+                {{ stat.value }}
+              </div>
 
-          <div class="analytics-grid">
-            <section class="panel chart-panel">
+              <div class="demo-label">
+                {{ stat.change }}
+              </div>
+            </div>
+          </section>
+
+          <section class="analytics-grid">
+            <div class="panel chart-panel">
               <div class="panel-heading">
                 <h2>Динамика заявок</h2>
                 <span>Демо-график</span>
               </div>
 
               <svg
+                class="chart"
                 viewBox="0 0 650 220"
                 preserveAspectRatio="none"
-                class="chart"
                 role="img"
-                aria-label="Демонстрационный график заявок"
+                aria-label="Демонстрационная динамика заявок"
               >
                 <line
                   v-for="y in [45, 90, 135, 180]"
@@ -477,69 +347,67 @@ async function logout() {
                 <span>Сен</span>
                 <span>Ноя</span>
               </div>
-            </section>
+            </div>
 
-            <section class="panel activity-panel">
+            <div class="panel activity-panel">
               <div class="panel-heading">
                 <h2>Активность</h2>
                 <span>Демо</span>
               </div>
 
               <div
-                v-for="activity in activities"
-                :key="activity"
+                v-for="(activity, index) in demoActivities"
+                :key="index"
                 class="activity-item"
               >
-                <span class="activity-dot"></span>
-                {{ activity }}
+                <div class="activity-dot"></div>
+                <span>{{ activity }}</span>
               </div>
-            </section>
-          </div>
-
-          <section class="panel quick-actions">
-            <h2>Быстрые действия</h2>
-
-            <div class="quick-buttons">
-              <button
-                type="button"
-                @click="navigate('orders')"
-              >
-                <i class="bi bi-chat-square-text"></i>
-                Открыть заявки
-              </button>
-
-              <button
-                type="button"
-                @click="navigate('products')"
-              >
-                <i class="bi bi-box-seam"></i>
-                Открыть товары
-              </button>
             </div>
+          </section>
+
+          <section class="panel orders-panel">
+            <div class="panel-heading">
+              <h2>Заявки клиентов</h2>
+              <button class="text-button" type="button" @click="navigate('orders')">Открыть заявки</button>
+            </div>
+            <p class="dashboard-info">Реальные обращения, контакты клиентов и история обработки доступны в разделе «Заявки».</p>
           </section>
         </template>
 
-        <!-- ТОВАРЫ -->
+        <!-- Реальные товары -->
         <AdminProducts
           v-else-if="activeSection === 'products'"
         />
 
         <AdminCategories v-else-if="activeSection === 'categories'" />
 
-        <!-- ЗАЯВКИ -->
+        <!-- Реальные заявки -->
         <AdminOrders
           v-else-if="activeSection === 'orders'"
-          :key="searchVersion"
           :external-search="ordersSearch"
-          @new-count-change="handleNewCount"
+          @new-count-change="handleNewCountChange"
           @telegram-sent="handleTelegramSent"
         />
 
-        <!-- БУДУЩИЕ РАЗДЕЛЫ -->
-        <section v-else class="panel placeholder">
+        <!-- Партнёры: локальный модуль до появления API этапа 2 -->
+        <AdminPartners
+          v-else-if="activeSection === 'partners'"
+        />
+
+        <!-- Будущие разделы -->
+        <section
+          v-else
+          class="panel placeholder-page"
+        >
           <i class="bi bi-tools"></i>
+
           <h2>Раздел «{{ currentTitle }}»</h2>
-          <p>Подключим после завершения API второго этапа.</p>
+
+          <p>
+            Подключим его после завершения
+            следующего этапа API.
+          </p>
         </section>
       </main>
     </div>
@@ -547,24 +415,114 @@ async function logout() {
 </template>
 
 <style scoped>
+.brand-period {
+  color: #d57850;
+}
+
+.telegram-indicator {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  background:#2d3831;
+  border-radius:10px;
+  padding:12px 10px;
+  margin-bottom:12px;
+}
+
+.telegram-indicator strong,.telegram-indicator small {
+  display:block;
+}
+
+.telegram-indicator strong {
+  font-size:11px;
+}
+
+.telegram-indicator small {
+  font-size:10px;
+  color:#a6b5a8;
+  margin-top:4px;
+}
+
+.telegram-dot {
+  width:11px;
+  height:11px;
+  border-radius:50%;
+  background:#9a9784;
+  flex-shrink:0;
+}
+
+.telegram-dot.sent {
+  background:#3fac79;
+}
+
+.topbar-breadcrumb {
+  display:flex;
+  flex-direction:column;
+  gap:3px;
+  font-size:10px;
+  color:#9b9b98;
+}
+
+.topbar-breadcrumb strong {
+  font-size:13px;
+  color:#222922;
+}
+
+.topbar-search {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:9px 12px;
+  border:1px solid #e7e4e0;
+  border-radius:9px;
+  background:#faf9f7;
+}
+
+.topbar-search input {
+  font:inherit;
+  border:0;
+  background:transparent;
+  outline:0;
+  width:195px;
+  font-size:11px;
+}
+
+.topbar-bell {
+  border:0;
+  background:transparent;
+  color:#515c53;
+}
+
+.dashboard-info {
+  color:#84847f;
+  font-size:12px;
+  margin:0;
+}
+
+@media(max-width:700px) {
+  .topbar-search input {
+    width:100px
+  }
+  .topbar-search {
+    padding:7px
+  }
+  .topbar-bell {
+    display:none
+  }
+}
+
 .admin-layout {
   display: flex;
   min-height: 100vh;
   background: #f5f3ef;
-  color: #222922;
+  color: #202622;
   font-family: Inter, Arial, sans-serif;
 }
 
-button,
-input {
-  font: inherit;
-}
-
 button {
+  font: inherit;
   cursor: pointer;
 }
-
-/* Боковая панель */
 
 .sidebar {
   position: fixed;
@@ -572,19 +530,22 @@ button {
   z-index: 30;
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
   width: 235px;
-  padding: 22px 14px;
-  background: #202722;
-  color: #fff;
+  box-sizing: border-box;
+  padding: 25px 15px;
+  background: #202622;
+  color: white;
 }
 
 .sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 9px;
+  gap: 12px;
+  padding: 0 12px;
   margin-bottom: 48px;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -1px;
 }
 
 .brand-icon {
@@ -593,43 +554,34 @@ button {
   width: 38px;
   height: 38px;
   background: #bd603b;
-  border-radius: 9px;
+  border-radius: 10px;
+  font-size: 23px;
 }
 
-.brand-name {
-  font-size: 26px;
-  font-weight: 800;
-  letter-spacing: -1px;
-}
-
-.brand-dot {
-  color: #bd603b;
-}
-
-.menu-heading {
+.menu-label {
   padding: 0 12px;
-  margin-bottom: 14px;
+  margin-bottom: 15px;
+  color: #839087;
   font-size: 10px;
-  letter-spacing: 1.4px;
-  color: #8f9b92;
+  letter-spacing: 1.5px;
 }
 
 .sidebar-nav {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 13px;
   width: 100%;
-  padding: 13px 12px;
-  border: none;
-  border-radius: 8px;
+  padding: 14px 15px;
+  border: 0;
+  border-radius: 9px;
   background: transparent;
-  color: #bdc5bf;
+  color: #b9c0ba;
   text-align: left;
   font-size: 13px;
 }
@@ -639,104 +591,56 @@ button {
 }
 
 .nav-item:hover {
-  background: #303b33;
+  background: #303a33;
   color: white;
 }
 
 .nav-item.active {
-  background: #354039;
+  background: #bd603b;
   color: white;
   font-weight: 600;
 }
 
-.nav-item.active i {
-  color: #d7734a;
-}
-
-.orders-count {
+.menu-count {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
   margin-left: auto;
-  padding: 4px 7px;
-  border-radius: 20px;
-  background: #bd603b;
-  color: #fff;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #f3d3c6;
+  color: #8b3c26;
   font-size: 10px;
+  font-weight: 800;
 }
 
 .sidebar-bottom {
   margin-top: auto;
-}
-
-.telegram-card {
-  padding: 15px 12px;
-  margin-bottom: 15px;
-  border-radius: 10px;
-  background: #2c362f;
-}
-
-.telegram-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 11px;
-}
-
-.telegram-dot {
-  width: 11px;
-  height: 11px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: #a6a6a6;
-}
-
-.telegram-dot.connected {
-  background: #28a76a;
-  box-shadow: 0 0 0 3px rgba(40, 167, 106, .12);
-}
-
-.telegram-card small {
-  display: block;
-  margin-top: 8px;
-  color: #aab5ac;
-  font-size: 10px;
-  line-height: 1.5;
-}
-
-.telegram-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 12px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: #e2a288;
-  font-size: 11px;
+  padding-top: 20px;
+  border-top: 1px solid #394039;
 }
 
 .admin-profile {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 17px 7px;
-  border-top: 1px solid #3b453d;
+  gap: 11px;
+  padding: 9px 10px 17px;
 }
 
-.avatar,
-.top-avatar {
+.avatar, .topbar-avatar {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   flex-shrink: 0;
   border-radius: 50%;
-  background: #e8e2d9;
-  color: #58544d;
-  font-size: 10px;
+  background: #e5c7b8;
+  color: #8b4329;
   font-weight: 700;
 }
 
-.admin-profile strong,
-.admin-profile small {
+.admin-profile strong, .admin-profile small {
   display: block;
 }
 
@@ -746,29 +650,28 @@ button {
 
 .admin-profile small {
   margin-top: 4px;
-  color: #9faa9f;
+  color: #9ca69e;
   font-size: 10px;
 }
 
 .logout-btn {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
   width: 100%;
-  padding: 12px;
-  border: none;
-  border-radius: 8px;
+  padding: 13px 15px;
+  border: 0;
+  border-radius: 9px;
   background: transparent;
-  color: #efb39d;
+  color: #edb3a0;
   text-align: left;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .logout-btn:hover {
-  background: #353e36;
+  background: #39342e;
+  color: white;
 }
-
-/* Верхняя панель */
 
 .main-area {
   width: calc(100% - 235px);
@@ -778,102 +681,45 @@ button {
 
 .topbar {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  height: 72px;
+  align-items: center;
+  height: 73px;
   box-sizing: border-box;
-  padding: 0 30px;
-  background: #fff;
-  border-bottom: 1px solid #ebe8e2;
+  padding: 0 32px;
+  background: white;
+  border-bottom: 1px solid #e9e6e0;
 }
 
-.topbar-left,
-.topbar-right {
+.topbar-left, .topbar-right {
   display: flex;
   align-items: center;
-  gap: 18px;
-  min-width: 0;
+  gap: 14px;
 }
 
-.breadcrumbs {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.breadcrumbs span {
-  color: #999;
-  font-size: 10px;
-}
-
-.breadcrumbs strong {
+.topbar-title, .admin-name {
   font-size: 13px;
+  font-weight: 600;
 }
 
-.top-search {
-  display: flex;
-  align-items: center;
-  width: 230px;
-  padding: 0 10px;
-  border: 1px solid #e9e5de;
-  border-radius: 9px;
-  background: #faf9f7;
-}
-
-.top-search button {
+.menu-toggle {
+  display: none;
   border: 0;
   background: transparent;
-  color: #888;
+  font-size: 25px;
 }
-
-.top-search input {
-  width: 100%;
-  min-width: 0;
-  padding: 11px 6px;
-  border: none;
-  outline: none;
-  background: transparent;
-  font-size: 11px;
-}
-
-.notification-button {
-  position: relative;
-  padding: 8px;
-  border: none;
-  background: transparent;
-  color: #555;
-}
-
-.notification-dot {
-  position: absolute;
-  top: 4px;
-  right: 3px;
-  width: 6px;
-  height: 6px;
-  background: #bd603b;
-  border-radius: 50%;
-}
-
-.menu-toggle,
-.mobile-brand {
-  display: none;
-}
-
-/* Основная область */
 
 .dashboard {
   max-width: 1500px;
   margin: 0 auto;
-  padding: 30px;
+  padding: 32px;
 }
 
 .page-heading {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 24px;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 25px;
 }
 
 .page-heading h1 {
@@ -883,28 +729,28 @@ button {
 
 .page-heading p {
   margin: 0;
-  color: #999;
+  color: #91918d;
   font-size: 12px;
 }
 
 .primary-btn {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  padding: 12px 17px;
-  border: none;
+  gap: 10px;
+  padding: 13px 18px;
+  border: 0;
   border-radius: 8px;
   background: #bd603b;
-  color: #fff;
+  color: white;
   font-size: 12px;
   font-weight: 600;
 }
 
-.demo-note {
-  padding: 12px;
-  margin-bottom: 19px;
+.demo-notice {
+  padding: 12px 14px;
+  margin-bottom: 20px;
   border-radius: 8px;
-  background: #fff8eb;
+  background: #fff9e9;
   color: #927344;
   font-size: 12px;
 }
@@ -912,17 +758,16 @@ button {
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 15px;
+  gap: 18px;
   margin-bottom: 20px;
 }
 
-.stat-card,
-.panel {
+.stat-card {
   min-width: 0;
-  padding: 20px;
-  border: 1px solid #ebe8e2;
-  border-radius: 11px;
+  padding: 22px;
   background: white;
+  border: 1px solid #ebe8e2;
+  border-radius: 12px;
 }
 
 .stat-top {
@@ -935,24 +780,34 @@ button {
 
 .stat-top i {
   color: #bd603b;
-  font-size: 17px;
+  font-size: 19px;
 }
 
 .stat-value {
-  margin-top: 20px;
-  font-size: 25px;
+  margin-top: 23px;
+  font-size: 26px;
   font-weight: 800;
 }
 
-.stat-card small {
-  display: block;
-  margin-top: 8px;
-  color: #39875c;
-  font-size: 10px;
+.real-data-label, .demo-label {
+  margin-top: 9px;
+  font-size: 11px;
 }
 
-.stat-card small.demo-label {
-  color: #9d917b;
+.real-data-label {
+  color: #388e5c;
+}
+
+.demo-label {
+  color: #9b8d77;
+}
+
+.panel {
+  min-width: 0;
+  padding: 22px;
+  background: white;
+  border: 1px solid #ebe8e2;
+  border-radius: 12px;
 }
 
 .analytics-grid {
@@ -964,14 +819,13 @@ button {
 
 .panel-heading {
   display: flex;
-  align-items: center;
   justify-content: space-between;
+  align-items: center;
   gap: 10px;
-  margin-bottom: 15px;
+  margin-bottom: 18px;
 }
 
-.panel-heading h2,
-.quick-actions h2 {
+.panel-heading h2 {
   margin: 0;
   font-size: 15px;
 }
@@ -983,12 +837,13 @@ button {
 
 .chart {
   width: 100%;
-  height: 210px;
+  height: 220px;
 }
 
 .chart-months {
   display: flex;
   justify-content: space-between;
+  margin-top: 5px;
   color: #aaa;
   font-size: 10px;
 }
@@ -998,84 +853,100 @@ button {
   align-items: center;
   gap: 12px;
   padding: 16px 0;
-  border-bottom: 1px solid #efefec;
+  border-bottom: 1px solid #f0efeb;
   font-size: 12px;
 }
 
 .activity-dot {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   flex-shrink: 0;
-  border-radius: 50%;
   background: #bd603b;
+  border-radius: 50%;
 }
 
-.quick-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 18px;
+.orders-panel {
+  margin-bottom: 20px;
 }
 
-.quick-buttons button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 15px;
-  border: 1px solid #e9e5de;
-  border-radius: 8px;
-  background: #faf9f7;
+.text-button {
+  border: 0;
+  background: transparent;
   color: #bd603b;
   font-size: 12px;
 }
 
-.placeholder {
-  padding: 55px 20px;
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  min-width: 650px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+th, td {
+  padding: 15px;
+  border-bottom: 1px solid #efede9;
+  font-size: 12px;
+}
+
+th {
+  background: #faf9f7;
+  color: #888;
+  font-weight: 500;
+}
+
+.order-status {
+  display: inline-block;
+  padding: 6px 10px;
+  border-radius: 20px;
+  background: #f8eee7;
+  color: #a65b39;
+  font-size: 11px;
+}
+
+.placeholder-page {
+  padding: 60px 20px;
   text-align: center;
 }
 
-.placeholder > i {
+.placeholder-page > i {
   color: #bd603b;
-  font-size: 36px;
+  font-size: 40px;
 }
 
-.placeholder p {
-  color: #999;
-  font-size: 12px;
+.placeholder-page p {
+  color: #888;
+  font-size: 13px;
 }
 
 .mobile-overlay {
   display: none;
 }
 
-/* Планшет */
-
 @media (max-width: 1100px) {
   .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
   .analytics-grid {
     grid-template-columns: 1fr;
   }
-
   .dashboard {
     padding: 24px;
   }
 }
-
-/* Телефон */
 
 @media (max-width: 700px) {
   .sidebar {
     transform: translateX(-100%);
     transition: transform .2s;
   }
-
   .sidebar.open {
     transform: translateX(0);
   }
-
   .mobile-overlay {
     display: block;
     position: fixed;
@@ -1083,102 +954,39 @@ button {
     z-index: 20;
     background: rgba(0, 0, 0, .45);
   }
-
   .main-area {
     width: 100%;
     margin-left: 0;
   }
-
   .topbar {
-    height: 64px;
-    padding: 0 16px;
+    height: 65px;
+    padding: 0 18px;
   }
-
   .menu-toggle {
     display: block;
-    padding: 4px;
-    border: 0;
-    background: transparent;
-    font-size: 24px;
   }
-
-  .mobile-brand {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 19px;
-  }
-
-  .mobile-brand-icon {
-    display: grid;
-    place-items: center;
-    width: 29px;
-    height: 29px;
-    border-radius: 7px;
-    background: #bd603b;
-    color: white;
-  }
-
-  .breadcrumbs {
+  .admin-name {
     display: none;
   }
-
-  .topbar-right {
-    gap: 8px;
-  }
-
-  .top-search {
-    width: 150px;
-  }
-
-  .top-avatar {
-    width: 30px;
-    height: 30px;
-  }
-
   .dashboard {
-    padding: 17px;
+    padding: 18px;
   }
-
   .page-heading {
     align-items: flex-start;
     flex-direction: column;
   }
-
   .page-heading h1 {
-    font-size: 25px;
+    font-size: 24px;
   }
-
   .stats-grid {
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
+    grid-template-columns: 1fr;
+    gap: 12px;
   }
-
-  .stat-card,
   .panel {
-    padding: 15px;
+    padding: 16px;
   }
-
-  .stat-value {
-    font-size: 22px;
-  }
-
   .chart {
-    height: 170px;
-  }
-}
-
-@media (max-width: 400px) {
-  .top-search {
-    width: 110px;
-  }
-
-  .top-search input {
-    font-size: 10px;
-  }
-
-  .stats-grid {
-    grid-template-columns: 1fr 1fr;
+    height: 180px;
   }
 }
 </style>

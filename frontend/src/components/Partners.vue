@@ -4,18 +4,23 @@
     <div class="partners-container">
       <h2>{{ tr('Нам доверяют') }}</h2>
 
-      <div class="partners-grid">
-        <a
+      <p v-if="loading" class="partners-empty" role="status">{{ tr('Загрузка партнёров…') }}</p>
+      <p v-else-if="loadError" class="partners-empty" role="alert">{{ tr('Не удалось загрузить партнёров.') }}</p>
+      <div v-else-if="partners.length" class="partners-grid">
+        <component
+          :is="partner.website_url ? 'a' : 'div'"
           v-for="partner in partners"
           :key="partner.id"
-          :href="partner.url"
-          target="_blank"
-          rel="noopener noreferrer"
+          :href="partner.website_url || undefined"
+          :target="partner.website_url ? '_blank' : undefined"
+          :rel="partner.website_url ? 'noopener noreferrer' : undefined"
           class="partner-card"
         >
-          {{ partner.name }}
-        </a>
+          <img :src="partner.logo_url" alt="" loading="lazy" />
+          <span>{{ partner.name }}</span>
+        </component>
       </div>
+      <p v-else class="partners-empty">{{ tr('Список партнёров пока пуст') }}</p>
     </div>
   </section>
 </template>
@@ -23,26 +28,32 @@
 
 
 <script setup lang="ts">
+import { onMounted, onUnmounted, ref } from 'vue'
 import { useTranslate } from '../i18n/useTranslate'
+import { loadPublicPartners, partnerWebsite, type PublicPartner } from '../partnerCatalog'
 
 const { tr } = useTranslate()
 
-interface Partner {
-  id: number
-  name: string
-  url: string
-}
+const partners = ref<PublicPartner[]>([])
+const loading = ref(true)
+const loadError = ref(false)
+const controller = new AbortController()
 
-const partners: Partner[] = [
-  { id: 1, name: 'BI Group', url: 'https://bi.group/' },
-  { id: 2, name: 'Smart Point', url: 'https://smartpoint.kz/' },
-  { id: 3, name: 'KPMG', url: 'https://www.kpmg.com/kz/' },
-  { id: 4, name: 'Astana Hub', url: 'https://astanahub.com' },
-  { id: 5, name: 'Samruk-Kazyna', url: 'https://www.sk.kz/' },
-  { id: 6, name: 'KazMunayGas', url: 'https://www.kmg.kz/' },
-  { id: 7, name: 'AlatauCity Bank', url: 'https://alataucitybank.kz/ru' },
-  { id: 8, name: 'Spaces', url: 'https://spaces.com.kz/en/' }
-]
+onMounted(async () => {
+  try {
+    const list = await loadPublicPartners(controller.signal)
+    partners.value = list.map(partner => ({
+      ...partner,
+      website_url: partnerWebsite(partner.website_url ?? '') || null,
+    }))
+  } catch {
+    if (!controller.signal.aborted) loadError.value = true
+  } finally {
+    if (!controller.signal.aborted) loading.value = false
+  }
+})
+
+onUnmounted(() => controller.abort())
 </script>
 
 
@@ -73,6 +84,8 @@ const partners: Partner[] = [
 .partner-card {
   min-height: 90px;
   display: flex;
+  flex-direction: column;
+  gap: 8px;
   align-items: center;
   justify-content: center;
   padding: 15px;
@@ -83,12 +96,24 @@ const partners: Partner[] = [
   font-size: 17px;
   font-weight: 600;
   text-align: center;
+  overflow-wrap: anywhere;
   transition: transform 0.3s ease, color 0.3s ease;
   text-decoration: none;
-  cursor: pointer;
 }
 
-.partner-card:hover {
+.partner-card img {
+  width: min(145px, 100%);
+  height: 44px;
+  object-fit: contain;
+}
+
+.partners-empty {
+  margin: 0;
+  text-align: center;
+  color: #666;
+}
+
+a.partner-card:hover {
   transform: translateY(-4px);
   color: #3158d8;
   border-color:#3158d8

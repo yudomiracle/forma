@@ -61,6 +61,12 @@ export async function adminLogout() {
   }
 }
 
+export class AdminApiError extends Error {
+  constructor(public readonly status: number, public readonly fields: Record<string, string>) {
+    super(`Ошибка API: ${status}`)
+  }
+}
+
 export async function adminRequest<T>(
   path: string,
   options: RequestInit = {}
@@ -86,7 +92,10 @@ export async function adminRequest<T>(
   }
 
   if (!response.ok) {
-    throw new Error(`Ошибка API: ${response.status}`)
+    const data = await response.json().catch(() => null) as {
+      error?: { fields?: Record<string, string> }
+    } | null
+    throw new AdminApiError(response.status, data?.error?.fields ?? {})
   }
 
   if (response.status === 204) {

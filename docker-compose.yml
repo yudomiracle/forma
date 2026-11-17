@@ -32,21 +32,25 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
-      ADMIN_BASE_URL: ${ADMIN_BASE_URL:-}
-      TRUST_PROXY: ${TRUST_PROXY:-false}
+      ADMIN_BASE_URL: ${ADMIN_BASE_URL:-http://localhost:8080}
+      # порт backend наружу не публикуется: до него доходит только nginx,
+      # поэтому IP клиента из X-Forwarded-For можно брать как есть
+      TRUST_PROXY: "true"
       UPLOADS_DIR: /app/uploads
-    ports:
-      - "8080:8080"
+      SEED_DEMO: ${SEED_DEMO:-true}
     volumes:
       - uploads:/app/uploads
 
-  # Frontend (сайт и админка) добавляется сюда, когда у него появится Dockerfile:
-  # frontend:
-  #   build: ./frontend
-  #   depends_on:
-  #     - backend
-  #   ports:
-  #     - "5173:80"
+  # Сайт и админка. Нужна папка ./frontend с кодом фронтенда, Dockerfile и nginx.conf.
+  # nginx отдаёт сайт и проксирует /api и /uploads в backend.
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-8080}:80"
 
 volumes:
   pgdata:

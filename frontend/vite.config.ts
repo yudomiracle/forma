@@ -1,32 +1,27 @@
 
 import { fileURLToPath, URL } from 'node:url'
 
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 
-export default defineConfig({
-  plugins: [
-    vue(),
-    vueDevTools()
-  ],
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), 'FORMA_')
+  const target = env.FORMA_API_PROXY_TARGET || 'http://localhost:8080'
 
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url))
-    }
-  },
+  return {
+    plugins: [vue(), vueDevTools()],
 
-  server: {
-    proxy: {
-      '/api': {
-        target: 'http://10.10.50.84:8080',
-        changeOrigin: true
-      },
+    resolve: {
+      alias: {
+        '@': fileURLToPath(new URL('./src', import.meta.url))
+      }
+    },
 
-      '/uploads': {
-        target: 'http://10.10.50.84:8080',
-        changeOrigin: true
+    server: {
+      proxy: {
+        '/api': { target, changeOrigin: true },
+        '/uploads': { target, changeOrigin: true }
       }
     }
   }

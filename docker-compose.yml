@@ -33,20 +33,18 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       ADMIN_BASE_URL: ${ADMIN_BASE_URL:-}
-      TRUST_PROXY: ${TRUST_PROXY:-false}
+      TRUST_PROXY: ${TRUST_PROXY:-true}
       UPLOADS_DIR: /app/uploads
-    ports:
-      - "8080:8080"
     volumes:
       - uploads:/app/uploads
 
-  # Frontend (сайт и админка) добавляется сюда, когда у него появится Dockerfile:
-  # frontend:
-  #   build: ./frontend
-  #   depends_on:
-  #     - backend
-  #   ports:
-  #     - "5173:80"
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
 
 volumes:
   pgdata:

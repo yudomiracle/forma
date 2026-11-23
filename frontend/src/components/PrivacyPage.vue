@@ -13,10 +13,13 @@ defineProps<{ language: Language }>()
       <a v-for="code in languages" :key="code" :href="languagePath(code, true)"
         :lang="code" :aria-current="code === language ? 'page' : undefined">{{ code.toUpperCase() }}</a>
     </nav>
-    <h1>{{ siteCopy[language].privacy }}</h1>
-    <p class="privacy-draft">{{ siteCopy[language].draft }}</p>
+    <h1>{{ siteCopy[language].privacyTitle }}</h1>
+    <p class="privacy-intro">{{ siteCopy[language].intro }}</p>
+    <h2>{{ siteCopy[language].dataHeading }}</h2>
     <p>{{ siteCopy[language].data }}</p>
+    <h2>{{ siteCopy[language].purposeHeading }}</h2>
     <p>{{ siteCopy[language].purpose }}</p>
+    <h2>{{ siteCopy[language].storageHeading }}</h2>
     <p>{{ siteCopy[language].storage }}</p>
   </article>
 </template>
@@ -26,5 +29,6 @@ defineProps<{ language: Language }>()
 .privacy-page a { color: #3158d8; }
 .privacy-page h1 { line-height: 1.2; }
 .privacy-languages { display: flex; gap: 14px; margin-top: 14px; }
-.privacy-draft { padding: 12px 16px; border-radius: 8px; background: #f7f1ea; }
+.privacy-intro { padding: 12px 16px; border-radius: 8px; background: #f7f1ea; }
+.privacy-page h2 { font-size: 1.15rem; margin: 1.5em 0 .35em; }
 </style>

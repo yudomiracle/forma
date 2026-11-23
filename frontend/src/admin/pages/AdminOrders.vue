@@ -37,7 +37,7 @@ interface OrdersResponse {
   new_count: number
 }
 
-const props = withDefaults(defineProps<{ externalSearch?: string }>(), {
+const props = withDefaults(defineProps<{ externalSearch?: string; linkedOrderId?: string }>(), {
   externalSearch: ''
 })
 const emit = defineEmits<{
@@ -124,7 +124,10 @@ const nextStatuses = computed(() => {
   return allowedTransitions[selectedOrder.value.status]
 })
 
-onMounted(() => { void loadOrders() })
+onMounted(() => {
+  void loadOrders()
+  if (props.linkedOrderId) void openDetails(props.linkedOrderId)
+})
 
 function selectTab(tab: 'all' | OrderStatus) {
   activeTab.value = tab
@@ -301,30 +304,37 @@ function changePage(direction: number) {
   void loadOrders()
 }
 
-async function openDetails(order: Order) {
+let detailRequest = 0
+
+async function openDetails(order: Order | string) {
+  const request = ++detailRequest
+  const orderId = typeof order === 'string' ? order : order.id
   detailsOpen.value = true
   detailsLoading.value = true
   detailError.value = ''
-  selectedOrder.value = order
+  selectedOrder.value = typeof order === 'string' ? null : order
 
   try {
     const data = await adminRequest<Order>(
-      `/orders/${encodeURIComponent(order.id)}`
+      `/orders/${encodeURIComponent(orderId)}`
     )
 
-    selectedOrder.value = data
+    if (request === detailRequest) selectedOrder.value = data
   } catch (error) {
+    if (request !== detailRequest) return
     detailError.value =
       'Не удалось обновить данные заявки: ' +
       getErrorMessage(error)
   } finally {
-    detailsLoading.value = false
+    if (request === detailRequest) detailsLoading.value = false
   }
 }
 
 function closeDetails() {
   if (actionLoading.value || notifying.value) return
 
+  detailRequest++
+  detailsLoading.value = false
   detailsOpen.value = false
   selectedOrder.value = null
   detailError.value = ''

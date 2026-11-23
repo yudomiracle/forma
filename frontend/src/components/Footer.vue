@@ -4,7 +4,8 @@ const content = usePageContent()
 
 import { useTranslate } from '../i18n/useTranslate'
 
-const { tr } = useTranslate()
+const { tr, language } = useTranslate()
+import { languagePath } from '../i18n/siteRoutes'
 </script>
 
 <template>
@@ -69,7 +70,7 @@ const { tr } = useTranslate()
         <div class="footer-column">
           <h3>LEGAL</h3>
 
-          <a href="/privacy">
+          <a :href="languagePath(language, true)">
             {{ tr('Политика конфиденциальности') }}
           </a>
         </div>

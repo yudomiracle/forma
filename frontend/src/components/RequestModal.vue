@@ -1,14 +1,19 @@
 <script setup lang="ts">
-import { ref, watch, onUnmounted, nextTick } from 'vue'
+import { computed, ref, watch, onUnmounted, nextTick } from 'vue'
 import { useTranslate } from '../i18n/useTranslate'
 import { getFormError, getFormSuccess } from '../i18n/formErrors'
 
+import { siteCopy } from '../i18n/siteCopy'
+import { languagePath, localeNames } from '../i18n/siteRoutes'
+
 const { tr, language } = useTranslate()
+const copy = computed(() => siteCopy[language.value])
 
 const props = defineProps<{
   open: boolean
   productName?: string
   productId?: string
+  productPrice?: number
 }>()
 
 const emit = defineEmits<{
@@ -20,6 +25,64 @@ let previousFocusedElement: HTMLElement | null = null
 
 const name = ref('')
 const phone = ref('')
+const countryCode = ref('+7')
+const quantity = ref<number | string>(1)
+const website = ref('')
+const success = ref('')
+const fields = ['name', 'phone', 'email', 'quantity', 'comment', 'consent'] as const
+type Field = typeof fields[number]
+const errors = ref<Partial<Record<Field, string>>>({})
+const dialingCodes = ['+7', '+86', '+1', '+44', '+49', '+90', '+971', '+998', '+996']
+const fullPhone = computed(() => {
+  const number = phone.value.trim()
+  if (number.startsWith('+')) return number
+  return number ? (countryCode.value === 'other' ? number : countryCode.value + number) : ''
+})
+const numberFormatter = computed(() => new Intl.NumberFormat(localeNames[language.value], {
+  style: 'currency', currency: 'KZT', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0,
+}))
+const priceTotal = computed(() => {
+  const count = Number(quantity.value)
+  return props.productPrice !== undefined && Number.isInteger(count) && count >= 1 && count <= 999
+    ? numberFormatter.value.format(props.productPrice * count)
+    : ''
+})
+
+function fieldError(field: Field) {
+  const code = errors.value[field]
+  return code ? getFormError(language.value, code) : ''
+}
+
+function validateField(field: Field) {
+  let code = ''
+  switch (field) {
+    case 'name':
+      if (!name.value.trim()) code = 'required'
+      else if ([...name.value.trim()].length < 2) code = 'too_short'
+      else if ([...name.value.trim()].length > 50) code = 'too_long'
+      break
+    case 'phone': {
+      const count = fullPhone.value.replace(/\D/g, '').length
+      if (!phone.value.trim()) code = 'required'
+      else if (!/^\+[0-9 ()-]+$/.test(fullPhone.value) || count < 10 || count > 15) code = 'invalid_format'
+      break
+    }
+    case 'email':
+      if (email.value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())) code = 'invalid_format'
+      break
+    case 'quantity':
+      if (props.productId && (!Number.isInteger(Number(quantity.value)) || Number(quantity.value) < 1 || Number(quantity.value) > 999)) code = 'out_of_range'
+      break
+    case 'comment':
+      if ([...comment.value].length > 500) code = 'too_long'
+      break
+    case 'consent':
+      if (!consent.value) code = 'consent_required'
+      break
+  }
+  if (code) errors.value[field] = code
+  else delete errors.value[field]
+}
 const email = ref('')
 const comment = ref('')
 const consent = ref(false)
@@ -31,11 +94,11 @@ function closeModal() {
 
   const hasDraft = Boolean(
     name.value.trim() || phone.value.trim() ||
-    email.value.trim() || comment.value.trim()
+    email.value.trim() || comment.value.trim() || Number(quantity.value) !== 1
   )
 
   if (hasDraft && !window.confirm(
-    'Закрыть заявку? Несохранённые данные будут потеряны.'
+    copy.value.discard
   )) return
 
   emit('close')
@@ -83,6 +146,10 @@ watch(
 
     if (isOpen) {
       message.value = ''
+      success.value = ''
+      errors.value = {}
+      quantity.value = 1
+      countryCode.value = language.value === 'zh' ? '+86' : language.value === 'en' ? 'other' : '+7'
       previousFocusedElement = document.activeElement as HTMLElement
 
       nextTick(() => {
@@ -104,123 +171,52 @@ onUnmounted(() => {
 
 async function submitRequest() {
   if (isSubmitting.value) return
-
   message.value = ''
-
-  if (name.value.trim().length < 2 || name.value.trim().length > 50) {
-    message.value = 'Имя должно содержать от 2 до 50 символов.'
-    return
-  }
-
-  const phoneDigits = phone.value.replace(/\D/g, '')
-
-  if (
-    !phone.value.trim().startsWith('+') ||
-    phoneDigits.length < 10 ||
-    phoneDigits.length > 15
-  ) {
-    message.value = 'Введите телефон в международном формате.'
-    return
-  }
-
-  if (!consent.value) {
-    message.value = 'Необходимо согласие на обработку данных.'
-    return
-  }
-
-  if (comment.value.length > 500) {
-    message.value = 'Комментарий не должен превышать 500 символов.'
+  for (const field of fields) validateField(field)
+  if (Object.keys(errors.value).length) {
+    await nextTick()
+    modalElement.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
     return
   }
 
   isSubmitting.value = true
-
   try {
     const response = await fetch('/api/orders', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         product_id: props.productId || null,
         name: name.value.trim(),
-        phone: phone.value.trim(),
+        phone: fullPhone.value.replace(/[ ()-]/g, ''),
         email: email.value.trim(),
-        quantity: 1,
+        quantity: props.productId ? Number(quantity.value) : 1,
         comment: comment.value.trim(),
         lang: language.value,
         consent: consent.value,
-        website: ''
-      })
+        website: website.value,
+      }),
     })
 
-
-if (!response.ok) {
-  if (response.status === 429) {
-    message.value = getFormError(
-      language.value,
-      'too_many_requests'
-    )
-    return
-  }
-
-  if (response.status === 400) {
-    const data = await response.json().catch(() => null)
-
-    const fields = data?.error?.fields
-
-    if (fields && typeof fields === 'object') {
-      const firstCode = Object.values(fields).find(
-        (value): value is string =>
-          typeof value === 'string'
-      )
-
-      if (firstCode) {
-        message.value = getFormError(
-          language.value,
-          firstCode
-        )
-        return
+    if (response.status === 400) {
+      const data = await response.json().catch(() => null)
+      for (const [field, code] of Object.entries(data?.error?.fields ?? {})) {
+        if (fields.includes(field as Field) && typeof code === 'string') errors.value[field as Field] = code
       }
+      const code = data?.error?.fields?.product_id
+      message.value = getFormError(language.value, typeof code === 'string' ? code : 'validation_error')
+      return
     }
-
-    message.value = getFormError(
-      language.value,
-      'validation_error'
-    )
-    return
-  }
-
-  message.value = getFormError(
-    language.value,
-    'server_error'
-  )
-  return
-}
-
-
     if (response.status !== 201) {
-      message.value = 'Неожиданный ответ сервера. Проверьте статус заявки.'
+      message.value = getFormError(language.value, response.status === 429 ? 'too_many_requests' : 'server_error')
       return
     }
-
-    const data: { number: number } = await response.json()
-
-    if (typeof data.number !== 'number') {
-      message.value = 'Ответ сервера получен, но номер заявки отсутствует.'
-      return
-    }
-
-    message.value = getFormSuccess(language.value, data.number)
-
-    name.value = ''
-    phone.value = ''
-    email.value = ''
-    comment.value = ''
+    const data = await response.json()
+    success.value = typeof data.number === 'number' ? getFormSuccess(language.value, data.number) : getFormError(language.value, 'success')
+    name.value = phone.value = email.value = comment.value = website.value = ''
     consent.value = false
-
-  } catch (error) {
-    console.error('Order submission error:', error)
+    quantity.value = 1
+    emit('close')
+  } catch {
     message.value = getFormError(language.value, 'network_error')
   } finally {
     isSubmitting.value = false
@@ -232,6 +228,7 @@ if (!response.ok) {
 
 
 <template>
+  <p v-if="success && !open" class="request-success" role="status">{{ success }}</p>
   <Transition name="modal">
     <div
       v-if="open"
@@ -260,9 +257,10 @@ if (!response.ok) {
           <p v-if="productName" class="selected-product">
             {{ tr('Выбранный товар') }}: {{ productName }}
           </p>
+          <p v-if="productPrice !== undefined">{{ copy.unit }}: {{ numberFormatter.format(productPrice) }}</p>
         </div>
 
-        <form class="request-form" @submit.prevent="submitRequest">
+        <form class="request-form" novalidate @submit.prevent="submitRequest">
           <div class="field">
             <label for="request-name">
               {{ tr('Ваше имя') }} *
@@ -271,11 +269,13 @@ if (!response.ok) {
             <input
               id="request-name"
               v-model="name"
+              :aria-invalid="!!errors.name" aria-describedby="error-name" @blur="validateField('name')"
               type="text"
               autocomplete="name"
               :placeholder="tr('Введите имя')"
               required
             />
+            <small v-if="errors.name" id="error-name" class="request-error">{{ fieldError('name') }}</small>
           </div>
 
           <div class="field">
@@ -283,14 +283,16 @@ if (!response.ok) {
               {{ tr('Телефон') }} *
             </label>
 
-            <input
-              id="request-phone"
-              v-model="phone"
-              type="tel"
-              autocomplete="tel"
-              placeholder="+7 777 123 45 67"
-              required
-            />
+            <div class="phone-fields">
+              <select v-model="countryCode" :aria-label="copy.code" @change="errors.phone && validateField('phone')">
+                <option v-for="code in dialingCodes" :key="code" :value="code">{{ code }}</option>
+                <option value="other">{{ copy.other }}</option>
+              </select>
+              <input id="request-phone" v-model="phone" type="tel" autocomplete="tel"
+                :placeholder="countryCode === 'other' ? '+44 7700 900000' : '777 123 45 67'"
+                :aria-invalid="!!errors.phone" aria-describedby="error-phone" @blur="validateField('phone')" required />
+            </div>
+            <small v-if="errors.phone" id="error-phone" class="request-error">{{ fieldError('phone') }}</small>
           </div>
 
           <div class="field">
@@ -299,12 +301,20 @@ if (!response.ok) {
             <input
               id="request-email"
               v-model="email"
+              :aria-invalid="!!errors.email" aria-describedby="error-email" @blur="validateField('email')"
               type="email"
               autocomplete="email"
               placeholder="example@mail.com"
             />
+            <small v-if="errors.email" id="error-email" class="request-error">{{ fieldError('email') }}</small>
           </div>
-
+          <div v-if="productId" class="field">
+            <label for="request-quantity">{{ copy.quantity }} *</label>
+            <input id="request-quantity" v-model.number="quantity" type="number" min="1" max="999" step="1"
+              :aria-invalid="!!errors.quantity" aria-describedby="error-quantity" @blur="validateField('quantity')" required />
+            <small v-if="errors.quantity" id="error-quantity" class="request-error">{{ fieldError('quantity') }}</small>
+            <strong v-if="priceTotal">{{ copy.total }}: {{ priceTotal }}</strong>
+          </div>
           <div class="field">
             <label for="request-comment">
               {{ tr('Комментарий') }}
@@ -313,15 +323,19 @@ if (!response.ok) {
             <textarea
               id="request-comment"
               v-model="comment"
+              maxlength="500" :aria-invalid="!!errors.comment" aria-describedby="error-comment" @blur="validateField('comment')"
               rows="3"
               :placeholder="tr('Что вас интересует?')"
             ></textarea>
+            <small v-if="errors.comment" id="error-comment" class="request-error">{{ fieldError('comment') }}</small>
           </div>
+          <div class="request-trap" aria-hidden="true"><input v-model="website" autocomplete="off" tabindex="-1" name="website" /></div>
 
           <label class="consent" for="request-consent">
             <input
               id="request-consent"
               v-model="consent"
+              :aria-invalid="!!errors.consent" aria-describedby="error-consent" @change="validateField('consent')"
               type="checkbox"
               required
             />
@@ -334,6 +348,8 @@ if (!response.ok) {
               }}
             </span>
           </label>
+          <small v-if="errors.consent" id="error-consent" class="request-error">{{ fieldError('consent') }}</small>
+          <a :href="languagePath(language, true)" target="_blank" rel="noopener">{{ copy.privacy }}</a>
 
           <p v-if="message" class="form-message" role="status">
             {{ message }}
@@ -358,6 +374,12 @@ if (!response.ok) {
 
 
 <style scoped>
+.phone-fields { display: grid; grid-template-columns: minmax(0, .36fr) minmax(0, 1fr); gap: 8px; }
+.phone-fields select { min-width: 0; padding: 8px; border: 1px solid #ddd; border-radius: 8px; background: white; font: inherit; }
+.request-error { color: #a2392d; }
+.request-trap { position: absolute; left: -10000px; }
+.request-success { position: fixed; z-index: 1002; bottom: 18px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 30px); box-sizing: border-box; padding: 12px 18px; border-radius: 10px; background: #eaf6ed; color: #153e24; box-shadow: 0 3px 16px #0002; }
+
 .modal-overlay {
   position: fixed;
   inset: 0;

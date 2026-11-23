@@ -3,6 +3,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+ARG FORMA_PUBLIC_URL
 RUN npm run build
 
 FROM nginx:1.27-alpine

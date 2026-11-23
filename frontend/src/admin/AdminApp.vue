@@ -32,7 +32,8 @@ function passwordChanged() {
   emit('logout')
 }
 
-const activeSection = ref<Section>('overview')
+const linkedOrderId = ref(window.location.pathname.match(/^\/admin\/orders\/([a-f0-9-]+)\/?$/i)?.[1])
+const activeSection = ref<Section>(linkedOrderId.value ? 'orders' : 'overview')
 const mobileMenuOpen = ref(false)
 const newOrdersCount = ref(0)
 const topSearch = ref('')
@@ -131,6 +132,10 @@ function handleTelegramSent() {
 }
 
 function navigate(section: Section) {
+  if (section !== 'orders' && linkedOrderId.value) {
+    history.replaceState(history.state, '', '/admin')
+    linkedOrderId.value = undefined
+  }
   activeSection.value = section
   mobileMenuOpen.value = false
 
@@ -396,6 +401,7 @@ async function logout() {
         <!-- Реальные заявки -->
         <AdminOrders
           v-else-if="activeSection === 'orders'"
+          :linked-order-id="linkedOrderId"
           :external-search="ordersSearch"
           @new-count-change="handleNewCountChange"
           @telegram-sent="handleTelegramSent"

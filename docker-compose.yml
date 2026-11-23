@@ -44,7 +44,10 @@ services:
   # Сайт и админка. Нужна папка ./frontend с кодом фронтенда, Dockerfile и nginx.conf.
   # nginx отдаёт сайт и проксирует /api и /uploads в backend.
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        FORMA_PUBLIC_URL: ${FORMA_PUBLIC_URL:-}
     restart: unless-stopped
     depends_on:
       backend:

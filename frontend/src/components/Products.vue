@@ -99,7 +99,7 @@ const isLoading = ref(true)
 const loadError = ref(false)
 const categoryError = ref(false)
 const productSearch = inject<Ref<string>>('productSearch', ref(''))
-const openRequest = inject<(productName?: string, productId?: string) => void>('openRequest')
+const openRequest = inject<(productName?: string, productId?: string, price?: number) => void>('openRequest')
 
 async function fetchList<T>(path: string, params: URLSearchParams, signal: AbortSignal): Promise<T[]> {
   const response = await fetch(`/api/${path}?${params}`, { signal })
@@ -150,7 +150,7 @@ const filteredProducts = computed(() => {
 })
 
 function requestProduct(product: Product) {
-  openRequest?.(product.name, product.id)
+  openRequest?.(product.name, product.id, product.price)
 }
 
 function handleImageError(event: Event) {

@@ -1,5 +1,8 @@
 
 <script setup lang="ts">
+import { usePageContent, safeContentLink } from '../siteContent'
+const content = usePageContent()
+
 import { inject } from 'vue'
 import { useTranslate } from '../i18n/useTranslate'
 
@@ -14,14 +17,14 @@ const openRequest = inject<(productName?: string) => void>('openRequest')
     <div class="contacts-container">
 
       <div class="contacts-info">
-        <h2>{{ tr('Свяжитесь с нами') }}</h2>
+        <h2>{{ content('contacts', 'title', tr('Свяжитесь с нами')) }}</h2>
 
         <div class="contacts-item">
           <div class="contacts-icon">
             <i class="bi bi-geo-alt"></i>
           </div>
           <span>
-            {{ tr('г. Астана, ул. Динмухамеда Конаева, 10') }}
+            {{ content('contacts', 'address', tr('г. Астана, ул. Динмухамеда Конаева, 10')) }}
           </span>
         </div>
 
@@ -29,8 +32,8 @@ const openRequest = inject<(productName?: string) => void>('openRequest')
           <div class="contacts-icon">
             <i class="bi bi-telephone"></i>
           </div>
-          <a href="tel:+77270000000">
-            +7 727 000 00 00
+          <a :href="'tel:' + content('contacts', 'phone', '+7 727 000 00 00').replace(/[^+0-9]/g, '')">
+            {{ content('contacts', 'phone', '+7 727 000 00 00') }}
           </a>
         </div>
 
@@ -38,8 +41,8 @@ const openRequest = inject<(productName?: string) => void>('openRequest')
           <div class="contacts-icon">
             <i class="bi bi-envelope"></i>
           </div>
-          <a href="mailto:info@forma.kz">
-            info@forma.kz
+          <a :href="'mailto:' + content('contacts', 'email', 'info@forma.kz')">
+            {{ content('contacts', 'email', 'info@forma.kz') }}
           </a>
         </div>
 
@@ -48,16 +51,16 @@ const openRequest = inject<(productName?: string) => void>('openRequest')
             <i class="bi bi-clock"></i>
           </div>
           <span>
-            {{ tr('Пн–Пт: 09:00–18:00, Сб: 10:00–16:00') }}
+            {{ content('contacts', 'hours', tr('Пн–Пт: 09:00–18:00, Сб: 10:00–16:00')) }}
           </span>
         </div>
 
         <div class="contacts-socials">
-          <a href="#" aria-label="Instagram">
+          <a v-if="safeContentLink(content('contacts', 'instagram'))" :href="safeContentLink(content('contacts', 'instagram'))" aria-label="Instagram">
             <i class="bi bi-instagram"></i>
           </a>
 
-          <a href="#" aria-label="Telegram">
+          <a v-if="safeContentLink(content('contacts', 'telegram'))" :href="safeContentLink(content('contacts', 'telegram'))" aria-label="Telegram">
             <i class="bi bi-telegram"></i>
           </a>
         </div>

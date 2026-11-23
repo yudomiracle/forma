@@ -5,11 +5,13 @@ import {
   provide,
   computed,
   onMounted,
-  onUnmounted
+  onUnmounted,
+  watchEffect
 } from 'vue'
 
 import { translations, type Language } from './i18n/translations'
 import { useTranslate } from './i18n/useTranslate'
+import { contentDraftKey, safeContentLink, type SiteContent } from './siteContent'
 
 import Header from './components/Header.vue'
 import Hero from './components/Hero.vue'
@@ -27,7 +29,26 @@ const requestOpen = ref(false)
 const selectedProduct = ref('')
 const selectedProductId = ref('')
 const productSearch = ref('')
-const language = ref<Language>('ru')
+const previewLanguage = new URLSearchParams(window.location.search).get('forma-preview')
+const isPreview = previewLanguage === 'ru' || previewLanguage === 'kk' || previewLanguage === 'en' || previewLanguage === 'zh'
+const language = ref<Language>(isPreview ? previewLanguage : 'ru')
+const siteContent = ref<SiteContent>({})
+const pageContent = computed(() => ({ ...siteContent.value[language.value] }))
+provide('pageContent', pageContent)
+const project = computed(() => pageContent.value.projects)
+const projectImage = computed(() => safeContentLink(project.value?.image || ''))
+const contentRequest = new AbortController()
+
+watchEffect(() => {
+  document.title = pageContent.value.seo?.title || 'FORMA — Office Furniture'
+  let meta = document.querySelector<HTMLMetaElement>('meta[name="description"]')
+  if (!meta) {
+    meta = document.createElement('meta')
+    meta.name = 'description'
+    document.head.append(meta)
+  }
+  meta.content = pageContent.value.seo?.description || translations[language.value].hero.description
+})
 
 // Ручные переводы
 const t = computed(() => translations[language.value])
@@ -76,9 +97,17 @@ function handleGlobalKeydown(event: KeyboardEvent) {
 
 onMounted(() => {
   window.addEventListener('keydown', handleGlobalKeydown)
+  if (isPreview) {
+    try { siteContent.value = JSON.parse(localStorage.getItem(contentDraftKey) || '{}') as SiteContent } catch { siteContent.value = {} }
+    return
+  }
+  void fetch('/api/content', { signal: contentRequest.signal })
+    .then(async response => { if (response.ok) siteContent.value = (await response.json()).content ?? {} })
+    .catch(() => { /* Existing site copy is the fallback. */ })
 })
 
 onUnmounted(() => {
+  contentRequest.abort()
   window.removeEventListener('keydown', handleGlobalKeydown)
 })
 </script>
@@ -88,6 +117,7 @@ onUnmounted(() => {
     {{ tr('Перейти к содержимому') }}
   </a>
 
+  <a v-if="isPreview" href="/admin" style="display:block;padding:12px;background:#f4ebe3;color:#49281d">Черновик · Вернуться в админку</a>
   <Header />
 
   <main id="main-content" tabindex="-1">
@@ -96,6 +126,11 @@ onUnmounted(() => {
     <About />
     <Benefits />
     <Products />
+    <section v-if="project?.title || project?.description" id="projects" class="site-projects">
+      <h2>{{ project.title }}</h2>
+      <p>{{ project.description }}</p>
+      <img v-if="projectImage" :src="projectImage" :alt="project.alt || ''" loading="lazy" />
+    </section>
     <Partners />
     <Contacts />
   </main>
@@ -109,6 +144,11 @@ onUnmounted(() => {
     @close="closeRequest"
   />
 </template>
+
+<style scoped>
+.site-projects { max-width: 1150px; margin: 0 auto; padding: 48px 20px; }
+.site-projects img { width: 100%; max-height: 420px; object-fit: cover; border-radius: 12px; }
+</style>
 
 <style>
 body {

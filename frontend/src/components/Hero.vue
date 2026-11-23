@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { usePageContent, safeContentLink } from '../siteContent'
+const content = usePageContent()
+
 import { ref, inject } from 'vue'
 import type { ComputedRef } from 'vue'
 import { translations } from '../i18n/translations'
@@ -80,20 +83,20 @@ function resetMouse() {
 
       <div class="hero-text">
         <span class="hero-label">
-          {{ t?.hero.label }}
+          {{ content('hero', 'label', t?.hero.label) }}
         </span>
 
         <h1 class="hero-title">
-          {{ t?.hero.title }}
+          {{ content('hero', 'title', t?.hero.title) }}
         </h1>
 
         <p class="hero-description">
-          {{ t?.hero.description }}
+          {{ content('hero', 'description', t?.hero.description) }}
         </p>
 
         <div class="hero-buttons">
-          <a href="#our-products" class="primary-btn">
-            {{ t?.hero.products }}
+          <a :href="safeContentLink(content('hero', 'link'), '#our-products')" class="primary-btn">
+            {{ content('hero', 'button', t?.hero.products) }}
             <i class="bi bi-arrow-right"></i>
           </a>
 
@@ -111,8 +114,8 @@ function resetMouse() {
 
     <div class="hero-image">
       <img
-        src="/images/hero-image.png"
-        alt="Современный офис с мебелью FORMA"
+        :src="safeContentLink(content('hero', 'image'), '/images/hero-image.png')"
+        :alt="content('hero', 'alt', 'Современный офис с мебелью FORMA')"
       />
     </div>
   </section>

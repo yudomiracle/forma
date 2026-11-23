@@ -1,5 +1,8 @@
 
 <script setup lang="ts">
+import { usePageContent } from '../siteContent'
+const content = usePageContent()
+
 import { computed } from 'vue'
 import { useTranslate } from '../i18n/useTranslate'
 
@@ -61,7 +64,7 @@ const benefitsWithIcons = computed(() =>
 <template>
   <section class="benefits">
     <div class="benefits-container">
-      <h2>{{ tr('Почему выбирают нас') }}</h2>
+      <h2>{{ content('benefits', 'title', tr('Почему выбирают нас')) }}</h2>
 
       <div class="benefits-grid">
         <div
@@ -73,8 +76,8 @@ const benefitsWithIcons = computed(() =>
             <i :class="benefit.icon" aria-hidden="true"></i>
           </div>
 
-          <h3>{{ tr(benefit.title) }}</h3>
-          <p>{{ tr(benefit.description) }}</p>
+          <h3>{{ content('benefits', 'title' + (benefit.id - 1), tr(benefit.title)) }}</h3>
+          <p>{{ content('benefits', 'description' + (benefit.id - 1), tr(benefit.description)) }}</p>
         </div>
       </div>
     </div>

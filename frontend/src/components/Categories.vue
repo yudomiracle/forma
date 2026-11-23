@@ -1,5 +1,8 @@
 
 <script setup lang="ts">
+import { usePageContent } from '../siteContent'
+const content = usePageContent()
+
 import { inject, computed, type ComputedRef } from 'vue'
 import { translations } from '../i18n/translations'
 
@@ -36,7 +39,7 @@ function requestCategory(categoryName: string) {
 
 <template>
   <section id="products" class="categories">
-    <h2>{{ t?.categories.title }}</h2>
+    <h2>{{ content('categories', 'title', t?.categories.title) }}</h2>
 
     <div class="categories-grid">
       <button
@@ -51,7 +54,7 @@ function requestCategory(categoryName: string) {
         <div class="category-info">
           <h3>{{ category.name }}</h3>
           <p>
-            {{ t?.categories.request }}
+            {{ content('categories', 'button', t?.categories.request) }}
             <i class="bi bi-arrow-right"></i>
           </p>
         </div>

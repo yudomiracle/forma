@@ -4,6 +4,9 @@ import AdminProducts from './pages/AdminProducts.vue'
 import AdminCategories from './pages/AdminCategories.vue'
 import AdminOrders from './pages/AdminOrders.vue'
 import AdminPartners from './pages/AdminPartners.vue'
+import AdminContent from './pages/AdminContent.vue'
+import AdminProfile from './pages/AdminProfile.vue'
+import { clearAdminToken } from './api'
 import { adminLogout, adminRequest } from './api'
 
 type Section =
@@ -13,6 +16,7 @@ type Section =
   | 'orders'
   | 'partners'
   | 'content'
+  | 'profile'
 
 interface OrdersCountResponse {
   new_count: number
@@ -21,6 +25,12 @@ interface OrdersCountResponse {
 const emit = defineEmits<{
   logout: []
 }>()
+
+const profileName = ref('Администратор')
+function passwordChanged() {
+  clearAdminToken()
+  emit('logout')
+}
 
 const activeSection = ref<Section>('overview')
 const mobileMenuOpen = ref(false)
@@ -39,7 +49,8 @@ const menuItems: {
   { id: 'categories', label: 'Категории', icon: 'bi-tags' },
   { id: 'orders', label: 'Заявки', icon: 'bi-clipboard-check' },
   { id: 'partners', label: 'Партнёры', icon: 'bi-people' },
-  { id: 'content', label: 'Контент сайта', icon: 'bi-file-text' }
+  { id: 'content', label: 'Контент сайта', icon: 'bi-file-text' },
+  { id: 'profile', label: 'Профиль', icon: 'bi-person-circle' }
 ]
 
 const currentTitle = computed(() =>
@@ -237,8 +248,8 @@ async function logout() {
             <input v-model="topSearch" aria-label="Поиск по заявкам" placeholder="Поиск по заявкам..." />
           </form>
           <button class="topbar-bell" type="button" @click="navigate('orders')" title="Заявки"><i class="bi bi-bell"></i></button>
-          <span class="admin-name">Администратор</span>
-          <div class="topbar-avatar">A</div>
+          <span class="admin-name">{{ profileName }}</span>
+          <button class="topbar-avatar" type="button" aria-label="Открыть профиль" @click="navigate('profile')">{{ profileName.charAt(0).toUpperCase() }}</button>
         </div>
       </header>
 
@@ -394,6 +405,9 @@ async function logout() {
         <AdminPartners
           v-else-if="activeSection === 'partners'"
         />
+
+        <AdminContent v-else-if="activeSection === 'content'" @partners="navigate('partners')" />
+        <AdminProfile v-else-if="activeSection === 'profile'" @updated="profileName = $event" @password-changed="passwordChanged" />
 
         <!-- Будущие разделы -->
         <section

@@ -1,5 +1,8 @@
 
 <script setup lang="ts">
+import { usePageContent, safeContentLink } from '../siteContent'
+const content = usePageContent()
+
 import { inject, computed, type ComputedRef } from 'vue'
 import { translations } from '../i18n/translations'
 
@@ -8,19 +11,19 @@ const t = inject<ComputedRef<typeof translations.ru>>('t')
 const stats = computed(() => [
   {
     value: '10+',
-    label: t?.value.about.stats[0] ?? ''
+    label: content('about', 'stat1', t?.value.about.stats[0])
   },
   {
     value: '500+',
-    label: t?.value.about.stats[1] ?? ''
+    label: content('about', 'stat2', t?.value.about.stats[1])
   },
   {
     value: '1000+',
-    label: t?.value.about.stats[2] ?? ''
+    label: content('about', 'stat3', t?.value.about.stats[2])
   },
   {
     value: '20 000+',
-    label: t?.value.about.stats[3] ?? ''
+    label: content('about', 'stat4', t?.value.about.stats[3])
   }
 ])
 </script>
@@ -29,15 +32,15 @@ const stats = computed(() => [
   <section id="about" class="about">
     <div class="about-image">
       <img
-        src="/images/workstations.png"
-        :alt="t?.about.imageAlt"
+        :src="safeContentLink(content('about', 'image'), '/images/workstations.png')"
+        :alt="content('about', 'alt', t?.about.imageAlt)"
       />
     </div>
 
     <div class="about-content">
-      <h2>{{ t?.about.title }}</h2>
+      <h2>{{ content('about', 'title', t?.about.title) }}</h2>
 
-      <p>{{ t?.about.description }}</p>
+      <p>{{ content('about', 'description', t?.about.description) }}</p>
 
       <div class="about-stats">
         <div

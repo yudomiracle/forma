@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { usePageContent } from '../siteContent'
+const content = usePageContent()
+
 import {
   ref,
   onMounted,
@@ -156,9 +159,9 @@ onUnmounted(() => {
 
     <!-- Правая часть -->
     <div class="header-right">
-      <a href="tel:+77270000000" class="phone">
+      <a :href="'tel:' + content('contacts', 'phone', '+7 727 000 00 00').replace(/[^+0-9]/g, '')" class="phone">
         <i class="bi bi-telephone"></i>
-        +7 727 000 00 00
+        {{ content('contacts', 'phone', '+7 727 000 00 00') }}
       </a>
 
       <select

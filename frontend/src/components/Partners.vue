@@ -2,7 +2,7 @@
 <template>
   <section id="partners" class="partners">
     <div class="partners-container">
-      <h2>{{ tr('Нам доверяют') }}</h2>
+      <h2>{{ content('partners', 'title', tr('Нам доверяют')) }}</h2>
 
       <p v-if="loading" class="partners-empty" role="status">{{ tr('Загрузка партнёров…') }}</p>
       <p v-else-if="loadError" class="partners-empty" role="alert">{{ tr('Не удалось загрузить партнёров.') }}</p>
@@ -28,6 +28,9 @@
 
 
 <script setup lang="ts">
+import { usePageContent } from '../siteContent'
+const content = usePageContent()
+
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useTranslate } from '../i18n/useTranslate'
 import { loadPublicPartners, partnerWebsite, type PublicPartner } from '../partnerCatalog'

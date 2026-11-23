@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { usePageContent, safeContentLink } from '../siteContent'
+const content = usePageContent()
+
 import { useTranslate } from '../i18n/useTranslate'
 
 const { tr } = useTranslate()
@@ -19,14 +22,14 @@ const { tr } = useTranslate()
           </a>
 
           <p>
-            {{ tr('Современная офисная мебель для корпоративных пространств Казахстана.') }}
+            {{ content('contacts', 'footer', tr('Современная офисная мебель для корпоративных пространств Казахстана.')) }}
           </p>
 
           <div class="footer-socials">
-            <a href="#" aria-label="Instagram">
+            <a v-if="safeContentLink(content('contacts', 'instagram'))" :href="safeContentLink(content('contacts', 'instagram'))" aria-label="Instagram">
               <i class="bi bi-instagram"></i>
             </a>
-            <a href="#" aria-label="Telegram">
+            <a v-if="safeContentLink(content('contacts', 'telegram'))" :href="safeContentLink(content('contacts', 'telegram'))" aria-label="Telegram">
               <i class="bi bi-telegram"></i>
             </a>
           </div>
@@ -46,19 +49,19 @@ const { tr } = useTranslate()
           <h3>{{ tr('КОНТАКТЫ') }}</h3>
 
           <p>
-            {{ tr('г. Астана, ул. Конаева, 10') }}
+            {{ content('contacts', 'address', tr('г. Астана, ул. Конаева, 10')) }}
           </p>
 
-          <a href="tel:+77270000000">
-            +7 727 000 00 00
+          <a :href="'tel:' + content('contacts', 'phone', '+7 727 000 00 00').replace(/[^+0-9]/g, '')">
+            {{ content('contacts', 'phone', '+7 727 000 00 00') }}
           </a>
 
-          <a href="mailto:info@forma.kz">
-            info@forma.kz
+          <a :href="'mailto:' + content('contacts', 'email', 'info@forma.kz')">
+            {{ content('contacts', 'email', 'info@forma.kz') }}
           </a>
 
           <p>
-            {{ tr('Пн–Пт: 09:00–18:00, Сб: 10:00–16:00') }}
+            {{ content('contacts', 'hours', tr('Пн–Пт: 09:00–18:00, Сб: 10:00–16:00')) }}
           </p>
         </div>
 

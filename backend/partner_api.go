@@ -189,7 +189,7 @@ func (a *API) adminUpdatePartner(w http.ResponseWriter, r *http.Request) {
 
 	// логотип заменили: старый файл больше не нужен
 	if old.LogoURL != p.LogoURL {
-		a.removeLogo(r.Context(), old.LogoURL)
+		a.removeUpload(r.Context(), old.LogoURL)
 	}
 	writeJSON(w, http.StatusOK, p)
 }
@@ -220,34 +220,40 @@ func (a *API) adminDeletePartner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	a.removeLogo(r.Context(), old.LogoURL)
+	a.removeUpload(r.Context(), old.LogoURL)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// removeLogo удаляет файл логотипа, если на него больше не ссылается ни партнёр, ни товар.
+// removeUpload удаляет файл из uploads/, если на него больше не ссылается
+// ни партнёр, ни товар, ни аватарка админа.
 // Удаляются только файлы с именами, которые создаёт сам сервер (uuid и расширение).
-func (a *API) removeLogo(ctx context.Context, logoURL string) {
-	name, ok := strings.CutPrefix(logoURL, "/uploads/")
+func (a *API) removeUpload(ctx context.Context, fileURL string) {
+	name, ok := strings.CutPrefix(fileURL, "/uploads/")
 	if !ok || !uploadNameRe.MatchString(name) {
 		return
 	}
 
-	usedByPartner, err := a.partners.LogoInUse(ctx, logoURL)
+	usedByPartner, err := a.partners.LogoInUse(ctx, fileURL)
 	if err != nil {
-		log.Printf("remove logo: check usage error: %v", err)
+		log.Printf("remove upload: check usage error: %v", err)
 		return
 	}
-	usedByProduct, err := a.products.ImageInUse(ctx, logoURL)
+	usedByProduct, err := a.products.ImageInUse(ctx, fileURL)
 	if err != nil {
-		log.Printf("remove logo: check usage error: %v", err)
+		log.Printf("remove upload: check usage error: %v", err)
 		return
 	}
-	if usedByPartner || usedByProduct {
+	usedByAdmin, err := a.admins.AvatarInUse(ctx, fileURL)
+	if err != nil {
+		log.Printf("remove upload: check usage error: %v", err)
+		return
+	}
+	if usedByPartner || usedByProduct || usedByAdmin {
 		return
 	}
 
 	err = os.Remove(filepath.Join(a.uploadsDir, name))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		log.Printf("remove logo error: %v", err)
+		log.Printf("remove upload error: %v", err)
 	}
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"log"
 	"net/http"
@@ -21,11 +22,22 @@ func loadJWTSecret() ([]byte, error) {
 	return []byte(secret), nil
 }
 
-// createToken выпускает подписанный токен для админа, действует 24 часа.
-func (a *API) createToken(adminID string) (string, time.Time, error) {
+// createToken записывает новый сеанс и выпускает токен на 24 часа.
+// Идентификатор сеанса лежит в токене (поле jti): так сеанс можно отозвать на сервере.
+func (a *API) createToken(ctx context.Context, adminID, device string) (string, time.Time, error) {
 	now := time.Now()
 	expires := now.Add(24 * time.Hour)
+
+	if err := a.admins.PurgeSessions(ctx); err != nil {
+		log.Printf("purge sessions error: %v", err)
+	}
+	sessionID, err := a.admins.CreateSession(ctx, adminID, device, expires)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+
 	claims := jwt.RegisteredClaims{
+		ID:        sessionID,
 		Subject:   adminID,
 		IssuedAt:  jwt.NewNumericDate(now),
 		ExpiresAt: jwt.NewNumericDate(expires),
@@ -69,7 +81,7 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, expires, err := a.createToken(admin.ID)
+	token, expires, err := a.createToken(r.Context(), admin.ID, deviceName(r.UserAgent()))
 	if err != nil {
 		log.Printf("create token error: %v", err)
 		writeError(w, http.StatusInternalServerError, "could not create token")
@@ -83,7 +95,12 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 }
 
 // POST /api/admin/auth/logout
-// Токен хранится у клиента, поэтому сервер просто подтверждает выход.
+// Отзывает текущий сеанс: токен перестаёт работать сразу.
 func (a *API) logout(w http.ResponseWriter, r *http.Request) {
+	if err := a.admins.RevokeSession(r.Context(), authFrom(r).SessionID); err != nil {
+		log.Printf("logout error: %v", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -62,6 +62,7 @@ func main() {
 		notifier:   NewNotifier(),
 		jwtSecret:  secret,
 		partners:   NewPartnerStore(pool),
+		content:    NewContentStore(pool),
 	}
 
 	if !api.notifier.Enabled() {
@@ -75,6 +76,7 @@ func main() {
 	// ограничения частоты: заявки и попытки входа
 	orderLimiter := newRateLimiter(5, time.Minute)
 	loginLimiter := newRateLimiter(10, time.Minute)
+	passwordLimiter := newRateLimiter(5, time.Minute)
 
 	mux := http.NewServeMux()
 
@@ -114,6 +116,18 @@ func main() {
 	mux.HandleFunc("GET /api/admin/orders/{id}", api.requireAuth(api.adminGetOrder))
 	mux.HandleFunc("PATCH /api/admin/orders/{id}", api.requireAuth(api.adminUpdateOrderStatus))
 	mux.HandleFunc("POST /api/admin/orders/{id}/notify", api.requireAuth(api.adminNotifyOrder))
+
+	// ---- контент сайта ----
+	mux.HandleFunc("GET /api/content", api.getContent)
+	mux.HandleFunc("GET /api/admin/content", api.requireAuth(api.adminGetContent))
+	mux.HandleFunc("PUT /api/admin/content", api.requireAuth(api.adminPutContent))
+
+	// ---- профиль администратора ----
+	mux.HandleFunc("GET /api/admin/profile", api.requireAuth(api.adminGetProfile))
+	mux.HandleFunc("PUT /api/admin/profile", api.requireAuth(api.adminUpdateProfile))
+	mux.HandleFunc("PUT /api/admin/profile/password", passwordLimiter.wrap(api.requireAuth(api.adminChangePassword)))
+	mux.HandleFunc("GET /api/admin/profile/sessions", api.requireAuth(api.adminListSessions))
+	mux.HandleFunc("DELETE /api/admin/profile/sessions/others", api.requireAuth(api.adminRevokeOtherSessions))
 
 	// ---- партнёры ----
 	mux.HandleFunc("GET /api/partners", api.listPartners)

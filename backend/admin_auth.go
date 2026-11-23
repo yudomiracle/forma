@@ -11,7 +11,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// seedAdmin создает первого админа при запуске сервера, если его еще нет.
+// seedAdmin создает первого админа при запуске сервера, если в базе еще нет ни одного.
 // Почта и пароль берутся из переменных окружения, а не из кода,
 // поэтому пароль нигде не хранится в открытом виде.
 func (a *API) seedAdmin() error {
@@ -40,7 +40,7 @@ func (a *API) seedAdmin() error {
 	if created {
 		log.Printf("admin created: %s", email)
 	} else {
-		log.Printf("admin already exists: %s", email)
+		log.Printf("admin already exists, seed skipped")
 	}
 	return nil
 }

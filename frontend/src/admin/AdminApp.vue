@@ -6,8 +6,7 @@ import AdminOrders from './pages/AdminOrders.vue'
 import AdminPartners from './pages/AdminPartners.vue'
 import AdminContent from './pages/AdminContent.vue'
 import AdminProfile from './pages/AdminProfile.vue'
-import { clearAdminToken } from './api'
-import { adminLogout, adminRequest } from './api'
+import { adminLogout, adminRequest, clearAdminToken } from './api'
 
 type Section =
   | 'overview'
@@ -20,6 +19,12 @@ type Section =
 
 interface OrdersCountResponse {
   new_count: number
+}
+
+interface TelegramStatusResponse {
+  connected: boolean | null
+  bot_name: string | null
+  last_error: string | null
 }
 
 const emit = defineEmits<{
@@ -38,7 +43,19 @@ const mobileMenuOpen = ref(false)
 const newOrdersCount = ref(0)
 const topSearch = ref('')
 const ordersSearch = ref('')
-const telegramState = ref<'sent' | 'unknown'>('unknown')
+const telegramLoading = ref(false)
+const telegramStatus = ref<TelegramStatusResponse>()
+const telegramLabel = computed(() => {
+  if (telegramLoading.value) return 'Проверяем подключение…'
+  const status = telegramStatus.value
+  if (status?.connected === true) return 'Telegram подключён'
+  if (status?.connected === false) {
+    return status.last_error === 'telegram is not configured'
+      ? 'Telegram не настроен'
+      : 'Токен бота отклонён'
+  }
+  return 'Не удалось проверить подключение'
+})
 
 const menuItems: {
   id: Section
@@ -50,12 +67,13 @@ const menuItems: {
   { id: 'categories', label: 'Категории', icon: 'bi-tags' },
   { id: 'orders', label: 'Заявки', icon: 'bi-clipboard-check' },
   { id: 'partners', label: 'Партнёры', icon: 'bi-people' },
-  { id: 'content', label: 'Контент сайта', icon: 'bi-file-text' },
-  { id: 'profile', label: 'Профиль', icon: 'bi-person-circle' }
+  { id: 'content', label: 'Контент сайта', icon: 'bi-file-text' }
 ]
 
 const currentTitle = computed(() =>
-  menuItems.find(item => item.id === activeSection.value)?.label ?? 'Обзор'
+  activeSection.value === 'profile'
+    ? 'Профиль'
+    : menuItems.find(item => item.id === activeSection.value)?.label ?? 'Обзор'
 )
 
 const demoStats = [
@@ -101,7 +119,20 @@ const chartPoints = computed(() =>
 
 onMounted(() => {
   void refreshNewOrdersCount()
+  void refreshTelegramStatus()
 })
+
+async function refreshTelegramStatus() {
+  if (telegramLoading.value) return
+  telegramLoading.value = true
+  try {
+    telegramStatus.value = await adminRequest<TelegramStatusResponse>('/integrations/telegram/status')
+  } catch {
+    telegramStatus.value = undefined
+  } finally {
+    telegramLoading.value = false
+  }
+}
 
 async function refreshNewOrdersCount() {
   try {
@@ -125,10 +156,6 @@ function searchPanel() {
   ordersSearch.value = query
   activeSection.value = 'orders'
   mobileMenuOpen.value = false
-}
-
-function handleTelegramSent() {
-  telegramState.value = 'sent'
 }
 
 function navigate(section: Section) {
@@ -197,20 +224,25 @@ async function logout() {
 
       <div class="sidebar-bottom">
         <div class="telegram-indicator">
-          <span class="telegram-dot" :class="{ sent: telegramState === 'sent' }"></span>
-          <div>
-            <strong>Telegram · уведомления</strong>
-            <small>{{ telegramState === 'sent' ? 'Последняя отправка подтверждена' : 'Соединение не проверено' }}</small>
+          <span class="telegram-dot" aria-hidden="true" :class="{ connected: !telegramLoading && telegramStatus?.connected === true }"></span>
+          <div role="status">
+            <strong>{{ telegramLabel }}</strong>
+            <small v-if="!telegramLoading && telegramStatus?.connected && telegramStatus.bot_name">{{ telegramStatus.bot_name }}</small>
+            <small v-else>Уведомления о новых заявках</small>
           </div>
+          <button class="telegram-retry" type="button" :disabled="telegramLoading" aria-label="Проверить Telegram"
+            title="Проверить Telegram" @click="refreshTelegramStatus">
+            <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+          </button>
         </div>
-        <div class="admin-profile">
-          <div class="avatar">A</div>
-
-          <div>
-            <strong>Администратор</strong>
+        <button class="admin-profile" type="button" aria-label="Открыть профиль"
+          :aria-current="activeSection === 'profile' ? 'page' : undefined" @click="navigate('profile')">
+          <span class="avatar" aria-hidden="true">{{ profileName.charAt(0).toUpperCase() }}</span>
+          <span>
+            <strong>{{ profileName }}</strong>
             <small>FORMA Admin</small>
-          </div>
-        </div>
+          </span>
+        </button>
 
         <button
           type="button"
@@ -254,7 +286,9 @@ async function logout() {
           </form>
           <button class="topbar-bell" type="button" @click="navigate('orders')" title="Заявки"><i class="bi bi-bell"></i></button>
           <span class="admin-name">{{ profileName }}</span>
-          <button class="topbar-avatar" type="button" aria-label="Открыть профиль" @click="navigate('profile')">{{ profileName.charAt(0).toUpperCase() }}</button>
+          <button class="topbar-avatar" type="button" aria-label="Открыть профиль"
+            :aria-current="activeSection === 'profile' ? 'page' : undefined"
+            @click="navigate('profile')">{{ profileName.charAt(0).toUpperCase() }}</button>
         </div>
       </header>
 
@@ -404,7 +438,7 @@ async function logout() {
           :linked-order-id="linkedOrderId"
           :external-search="ordersSearch"
           @new-count-change="handleNewCountChange"
-          @telegram-sent="handleTelegramSent"
+          @telegram-sent="refreshTelegramStatus"
         />
 
         <!-- Партнёры: локальный модуль до появления API этапа 2 -->
@@ -471,8 +505,22 @@ async function logout() {
   flex-shrink:0;
 }
 
-.telegram-dot.sent {
+.telegram-dot.connected {
   background:#3fac79;
+}
+
+.telegram-retry {
+  margin-left: auto;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.telegram-retry:disabled {
+  opacity: .55;
+  cursor: wait;
 }
 
 .topbar-breadcrumb {
@@ -646,6 +694,23 @@ button {
   align-items: center;
   gap: 11px;
   padding: 9px 10px 17px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.admin-profile:hover, .admin-profile[aria-current="page"] {
+  background: #343d35;
+}
+
+.topbar-avatar {
+  border: 0;
+  cursor: pointer;
 }
 
 .avatar, .topbar-avatar {

@@ -85,6 +85,10 @@ func (in partnerInput) validate() (partnerData, map[string]string) {
 		}
 	}
 
+	if in.SortOrder < -maxSortOrder || in.SortOrder > maxSortOrder {
+		fields["sort_order"] = "out_of_range"
+	}
+
 	active := true
 	if in.IsActive != nil {
 		active = *in.IsActive

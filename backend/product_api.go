@@ -163,7 +163,7 @@ func (in productInput) validate() (productData, map[string]string) {
 	switch {
 	case in.Price == nil:
 		fields["price"] = "required"
-	case *in.Price < 0:
+	case *in.Price < 0 || *in.Price > maxPrice:
 		fields["price"] = "out_of_range"
 	default:
 		price = *in.Price
@@ -174,6 +174,10 @@ func (in productInput) validate() (productData, map[string]string) {
 		fields["image_url"] = "required"
 	} else if utf8.RuneCountInString(image) > 500 {
 		fields["image_url"] = "too_long"
+	}
+
+	if in.SortOrder < -maxSortOrder || in.SortOrder > maxSortOrder {
+		fields["sort_order"] = "out_of_range"
 	}
 
 	active := true

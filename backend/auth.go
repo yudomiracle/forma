@@ -40,7 +40,7 @@ type loginInput struct {
 	Password string `json:"password"`
 }
 
-// POST /admin/login
+// POST /api/admin/auth/login
 func (a *API) login(w http.ResponseWriter, r *http.Request) {
 	var in loginInput
 	if !decodeJSON(w, r, &in) {

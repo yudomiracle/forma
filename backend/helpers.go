@@ -4,8 +4,14 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
-	"strconv"
 	"time"
+)
+
+// Границы чисел из запросов: колонки integer в PostgreSQL хранят до 2 147 483 647,
+// а большее значение вызвало бы ошибку базы (500) вместо понятной ошибки проверки (400).
+const (
+	maxPrice     = 2_000_000_000
+	maxSortOrder = 1_000_000
 )
 
 // writeJSON отправляет клиенту ответ в формате JSON с нужным статус-кодом.
@@ -71,17 +77,6 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 		return false
 	}
 	return true
-}
-
-// parseID достает {id} из адреса и превращает его в число.
-// Возвращает false, если id некорректный (ответ клиенту уже отправлен).
-func parseID(w http.ResponseWriter, r *http.Request) (int, bool) {
-	id, err := strconv.Atoi(r.PathValue("id"))
-	if err != nil || id < 1 {
-		writeError(w, http.StatusNotFound, "not found")
-		return 0, false
-	}
-	return id, true
 }
 
 // logging пишет в консоль метод, путь и время обработки каждого запроса.

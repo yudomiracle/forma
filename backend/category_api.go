@@ -96,6 +96,10 @@ func (in categoryInput) validate() (categoryData, map[string]string) {
 
 	name := checkLocalized(fields, "name", in.Name, 100)
 
+	if in.SortOrder < -maxSortOrder || in.SortOrder > maxSortOrder {
+		fields["sort_order"] = "out_of_range"
+	}
+
 	active := true
 	if in.IsActive != nil {
 		active = *in.IsActive

@@ -137,14 +137,18 @@ func main() {
 	mux.HandleFunc("PUT /api/admin/partners/{id}", api.requireAuth(api.adminUpdatePartner))
 	mux.HandleFunc("DELETE /api/admin/partners/{id}", api.requireAuth(api.adminDeletePartner))
 
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
 	srv := &http.Server{
-		Addr:         ":8080",
+		Addr:         ":" + port,
 		Handler:      logging(cors(loadCORSOrigins(), mux)),
 		ReadTimeout:  5 * time.Second,
 		WriteTimeout: 10 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
 
-	log.Println("listening on :8080")
+	log.Printf("listening on %s", srv.Addr)
 	log.Fatal(srv.ListenAndServe())
 }

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -46,32 +45,14 @@ func (s *AdminStore) GetByEmail(ctx context.Context, email string) (Admin, bool,
 	return a, true, nil
 }
 
-// Exists проверяет, есть ли админ с таким id.
-func (s *AdminStore) Exists(ctx context.Context, id string) (bool, error) {
-	var exists bool
-	err := s.db.QueryRow(ctx,
-		`SELECT EXISTS (SELECT 1 FROM admin_users WHERE id = $1::uuid)`,
-		id,
-	).Scan(&exists)
-
-	if err != nil {
-		// id не похож на UUID (например, токен со старым числовым номером)
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "22P02" {
-			return false, nil
-		}
-		return false, err
-	}
-	return exists, nil
-}
-
-// EnsureAdmin создает админа, только если такой почты еще нет.
-// Возвращает true, если админ был создан.
+// EnsureAdmin создает первого админа, только если в таблице еще нет ни одного.
+// Если админ уже есть (в том числе с другой почтой, после смены почты в профиле),
+// ничего не делает. Возвращает true, если админ был создан.
 func (s *AdminStore) EnsureAdmin(ctx context.Context, email, passwordHash string) (bool, error) {
 	tag, err := s.db.Exec(ctx,
 		`INSERT INTO admin_users (email, password_hash)
-		 VALUES ($1, $2)
-		 ON CONFLICT (email) DO NOTHING`,
+		 SELECT $1::text, $2::text
+		  WHERE NOT EXISTS (SELECT 1 FROM admin_users)`,
 		email, passwordHash,
 	)
 	if err != nil {

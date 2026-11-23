@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { adminRequest } from '../api'
+import { AdminApiError, adminRequest } from '../api'
 import { contentDraftKey, contentSections, defaultContent, safeContentLink, type ContentSection, type SiteContent } from '../../siteContent'
 import type { Language } from '../../i18n/translations'
 
@@ -45,7 +45,10 @@ onMounted(async () => {
 onUnmounted(resetPhoto)
 
 function value(section: ContentSection | 'seo', field: string) {
-  return draft.value[language.value]?.[section]?.[field] ?? defaultContent(language.value)[section]?.[field] ?? ''
+  return draft.value[language.value]?.[section]?.[field]
+    ?? draft.value.ru?.[section]?.[field]
+    ?? defaultContent(language.value)[section]?.[field]
+    ?? ''
 }
 
 function setValue(section: ContentSection | 'seo', field: string, text: string) {
@@ -99,7 +102,15 @@ async function saveDraft() {
 }
 
 async function publish() {
-  if (!ready.value || !await saveDraft()) return
+  if (!ready.value || saving.value) return
+  for (const [lang, page] of Object.entries(draft.value) as [Language, SiteContent[Language]][]) {
+    if ([...(page?.seo?.title ?? '')].length > 200 || [...(page?.seo?.description ?? '')].length > 500) {
+      if (!photo.value) language.value = lang
+      error.value = 'Проверьте SEO для ' + languages[lang] + '. Title — до 200 символов, Description — до 500.'
+      return
+    }
+  }
+  if (!await saveDraft()) return
   saving.value = true
   try {
     const result = await adminRequest<{ content: SiteContent; published_at: string }>('/content', {
@@ -111,8 +122,11 @@ async function publish() {
     lastPublished.value = result.published_at
     localStorage.removeItem(contentDraftKey)
     message.value = 'Изменения опубликованы.'
-  } catch {
-    error.value = 'Публикация не удалась. Черновик сохранён.'
+  } catch (cause) {
+    const field = cause instanceof AdminApiError ? Object.keys(cause.fields)[0] : undefined
+    error.value = field
+      ? 'Сервер отклонил поле ' + field + '. Черновик сохранён.'
+      : 'Публикация не удалась. Черновик сохранён.'
   } finally {
     saving.value = false
   }
@@ -178,8 +192,8 @@ async function preview() {
         </div>
         <div class="editor-card editor-fields">
           <h2>SEO страницы</h2>
-          <label>Title<input :value="value('seo', 'title')" :disabled="saving" @input="setValue('seo', 'title', ($event.target as HTMLInputElement).value)" /></label>
-          <label>Description<textarea rows="3" :value="value('seo', 'description')" :disabled="saving" @input="setValue('seo', 'description', ($event.target as HTMLTextAreaElement).value)" /></label>
+          <label>Title<input maxlength="200" :value="value('seo', 'title')" :disabled="saving" @input="setValue('seo', 'title', ($event.target as HTMLInputElement).value)" /></label>
+          <label>Description<textarea rows="3" maxlength="500" :value="value('seo', 'description')" :disabled="saving" @input="setValue('seo', 'description', ($event.target as HTMLTextAreaElement).value)" /></label>
         </div>
       </aside>
     </div>

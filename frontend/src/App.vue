@@ -14,7 +14,7 @@ import { translations, type Language } from './i18n/translations'
 import { useTranslate } from './i18n/useTranslate'
 import { siteCopy } from './i18n/siteCopy'
 import { isLanguage, languagePath, languages, localeNames, preferredLanguage } from './i18n/siteRoutes'
-import { contentDraftKey, safeContentLink, type SiteContent } from './siteContent'
+import { contentDraftKey, safeContentLink, type PageContent, type SiteContent } from './siteContent'
 
 import Header from './components/Header.vue'
 import Hero from './components/Hero.vue'
@@ -41,7 +41,22 @@ const isPrivacy = routeParts.at(-1) === 'privacy'
 const language = ref<Language>(isLanguage(routeParts[0]) ? routeParts[0] : preferredLanguage())
 if (isPreview) language.value = previewLanguage
 const siteContent = ref<SiteContent>({})
-const pageContent = computed(() => ({ ...siteContent.value[language.value] }))
+const pageContent = computed<PageContent>(() => {
+  const russian = siteContent.value.ru ?? {}
+  const translated = siteContent.value[language.value] ?? {}
+  const result: PageContent = {}
+  const sections = new Set([...Object.keys(russian), ...Object.keys(translated)] as (keyof PageContent)[])
+  for (const section of sections) {
+    const fields: Record<string, string> = {}
+    for (const source of [russian[section], translated[section]]) {
+      for (const [key, value] of Object.entries(source ?? {})) {
+        if (typeof value === 'string' && value.trim()) fields[key] = value
+      }
+    }
+    result[section] = fields
+  }
+  return result
+})
 provide('pageContent', pageContent)
 const project = computed(() => pageContent.value.projects)
 const projectImage = computed(() => safeContentLink(project.value?.image || ''))

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { adminRequest } from '../api'
+import { AdminApiError, adminRequest } from '../api'
 
 interface Profile {
   first_name: string
@@ -21,6 +21,11 @@ const sessions = ref<Session[]>()
 const busy = ref(false)
 const status = ref('')
 const error = ref('')
+const emailError = ref('')
+const phoneError = ref('')
+const currentPasswordError = ref('')
+const newPasswordError = ref('')
+const confirmationError = ref('')
 const currentPassword = ref('')
 const newPassword = ref('')
 const confirmation = ref('')
@@ -61,17 +66,31 @@ function chooseAvatar(event: Event) {
   error.value = ''
 }
 
-async function run(action: () => Promise<void>, fallback: string) {
+async function run(action: () => Promise<void>, onError: string | ((cause: unknown) => void)) {
   if (busy.value) return
   busy.value = true
   error.value = ''
   status.value = ''
-  try { await action() } catch { error.value = fallback } finally { busy.value = false }
+  try {
+    await action()
+  } catch (cause) {
+    if (typeof onError === 'string') error.value = onError
+    else onError(cause)
+  } finally {
+    busy.value = false
+  }
 }
 
 async function save() {
   const fields = profile.value
   if (!fields) return
+  emailError.value = ''
+  phoneError.value = ''
+  const phone = fields.phone.trim().replace(/[ ()-]/g, '')
+  if (phone && !/^\+\d{10,15}$/.test(phone)) {
+    phoneError.value = 'Введите номер в международном формате, например +77012345678.'
+    return
+  }
   await run(async () => {
     if (avatarFile.value) {
       const body = new FormData()
@@ -80,9 +99,16 @@ async function save() {
       avatarFile.value = undefined
     }
     const { two_factor_enabled: _security, ...editable } = fields
-    assign(await adminRequest<Profile>('/profile', { method: 'PUT', ...json(editable) }))
+    assign(await adminRequest<Profile>('/profile', { method: 'PUT', ...json({ ...editable, phone }) }))
     status.value = 'Профиль сохранён.'
-  }, 'Не удалось сохранить профиль.')
+  }, cause => {
+    const fields = cause instanceof AdminApiError ? cause.fields : {}
+    if (fields.email) emailError.value = fields.email === 'already_exists' ? 'Этот email уже используется.' : 'Проверьте адрес email.'
+    if (fields.phone) phoneError.value = 'Проверьте номер телефона.'
+    if (!fields.email && !fields.phone) {
+      error.value = fields.time_zone ? 'Выберите действительный часовой пояс.' : 'Не удалось сохранить профиль.'
+    }
+  })
 }
 
 function cancel() {
@@ -90,11 +116,20 @@ function cancel() {
   avatarFile.value = undefined
   error.value = ''
   status.value = ''
+  emailError.value = ''
+  phoneError.value = ''
 }
 
 async function changePassword() {
+  currentPasswordError.value = ''
+  newPasswordError.value = ''
+  confirmationError.value = ''
+  if ([...newPassword.value].length < 8 || new TextEncoder().encode(newPassword.value).length > 72) {
+    newPasswordError.value = 'Пароль должен содержать минимум 8 символов и занимать не более 72 байт.'
+    return
+  }
   if (newPassword.value !== confirmation.value) {
-    error.value = 'Пароли не совпадают.'
+    confirmationError.value = 'Пароли не совпадают.'
     return
   }
   await run(async () => {
@@ -103,7 +138,23 @@ async function changePassword() {
     })
     currentPassword.value = newPassword.value = confirmation.value = ''
     emit('passwordChanged')
-  }, 'Не удалось обновить пароль. Проверьте текущий пароль и требования к новому.')
+  }, cause => {
+    if (cause instanceof AdminApiError) {
+      if (cause.fields.current_password === 'invalid_password') {
+        currentPasswordError.value = 'Текущий пароль неверный.'
+        return
+      }
+      if (cause.status === 429) {
+        error.value = 'Слишком много попыток. Повторите через минуту.'
+        return
+      }
+      if (cause.fields.new_password) {
+        newPasswordError.value = 'Проверьте длину нового пароля.'
+        return
+      }
+    }
+    error.value = 'Не удалось обновить пароль.'
+  })
 }
 
 async function revokeSessions() {
@@ -141,10 +192,16 @@ async function revokeSessions() {
           <h2>Личные данные</h2>
           <fieldset class="field-pairs" :disabled="busy || !profile">
             <template v-if="profile">
-              <label>Имя<input v-model.trim="profile.first_name" maxlength="100" autocomplete="given-name" /></label>
-              <label>Фамилия<input v-model.trim="profile.last_name" maxlength="100" autocomplete="family-name" /></label>
-              <label>Email<input v-model.trim="profile.email" type="email" required autocomplete="email" /></label>
-              <label>Телефон<input v-model.trim="profile.phone" type="tel" autocomplete="tel" /></label>
+              <label>Имя<input v-model.trim="profile.first_name" maxlength="50" autocomplete="given-name" /></label>
+              <label>Фамилия<input v-model.trim="profile.last_name" maxlength="50" autocomplete="family-name" /></label>
+              <label>Email<input v-model.trim="profile.email" type="email" required autocomplete="email"
+                :aria-invalid="!!emailError" :aria-describedby="emailError ? 'profile-email-error' : undefined" @input="emailError = ''" />
+                <small v-if="emailError" id="profile-email-error" class="editor-error" role="alert">{{ emailError }}</small>
+              </label>
+              <label>Телефон<input v-model.trim="profile.phone" type="tel" autocomplete="tel"
+                :aria-invalid="!!phoneError" :aria-describedby="phoneError ? 'profile-phone-error' : undefined" @input="phoneError = ''" />
+                <small v-if="phoneError" id="profile-phone-error" class="editor-error" role="alert">{{ phoneError }}</small>
+              </label>
             </template>
             <template v-else>
               <label v-for="label in ['Имя','Фамилия','Email','Телефон']" :key="label">{{ label }}<input /></label>
@@ -155,10 +212,22 @@ async function revokeSessions() {
         <form id="profile-security" class="editor-card editor-fields" @submit.prevent="changePassword">
           <h2>Безопасность</h2>
           <fieldset class="editor-fields" :disabled="busy || !profile">
-            <label>Текущий пароль<input v-model="currentPassword" type="password" autocomplete="current-password" required /></label>
+            <label>Текущий пароль<input v-model="currentPassword" type="password" autocomplete="current-password" required
+              :aria-invalid="!!currentPasswordError" :aria-describedby="currentPasswordError ? 'profile-current-password-error' : undefined"
+              @input="currentPasswordError = ''" />
+              <small v-if="currentPasswordError" id="profile-current-password-error" class="editor-error" role="alert">{{ currentPasswordError }}</small>
+            </label>
             <div class="field-pairs">
-              <label>Новый пароль<input v-model="newPassword" type="password" autocomplete="new-password" minlength="12" required /></label>
-              <label>Повторите пароль<input v-model="confirmation" type="password" autocomplete="new-password" minlength="12" required /></label>
+              <label>Новый пароль<input v-model="newPassword" type="password" autocomplete="new-password" minlength="8" required
+                :aria-invalid="!!newPasswordError" :aria-describedby="newPasswordError ? 'profile-new-password-error' : undefined"
+                @input="newPasswordError = ''" />
+                <small v-if="newPasswordError" id="profile-new-password-error" class="editor-error" role="alert">{{ newPasswordError }}</small>
+              </label>
+              <label>Повторите пароль<input v-model="confirmation" type="password" autocomplete="new-password" required
+                :aria-invalid="!!confirmationError" :aria-describedby="confirmationError ? 'profile-confirmation-error' : undefined"
+                @input="confirmationError = ''" />
+                <small v-if="confirmationError" id="profile-confirmation-error" class="editor-error" role="alert">{{ confirmationError }}</small>
+              </label>
             </div>
             <button type="submit">Обновить пароль</button>
           </fieldset>
@@ -178,6 +247,7 @@ async function revokeSessions() {
             <input v-else disabled />
           </label>
           <h2>Уведомления</h2>
+          <small v-if="profile">Предпочтения сохраняются в профиле. Telegram о новых заявках настраивается для общего чата.</small>
           <fieldset v-if="profile" class="editor-fields toggles" :disabled="busy">
             <label>Новые заявки<input v-model="profile.notifications.orders" type="checkbox" /></label>
             <label>Изменения каталога<input v-model="profile.notifications.catalog" type="checkbox" /></label>

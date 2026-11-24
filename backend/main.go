@@ -29,7 +29,7 @@ func main() {
 
 	// применяем новые SQL-миграции (папка migrations/)
 	mctx, mcancel := context.WithTimeout(context.Background(), time.Minute)
-	err = runMigrations(mctx, pool)
+	err = runStartupMigrations(mctx, pool, os.Getenv("DATABASE_URL_UNPOOLED"))
 	mcancel()
 	if err != nil {
 		log.Fatalf("migrations: %v", err)

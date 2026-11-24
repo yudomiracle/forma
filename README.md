@@ -90,7 +90,8 @@ docker compose restart backend
 
 | Переменная | Обязательная | Описание |
 |---|---|---|
-| `DATABASE_URL` | да | адрес базы; в Docker подставляется автоматически |
+| `DATABASE_URL` | да | адрес базы; Compose по умолчанию подставляет адрес локальной PostgreSQL |
+| `DATABASE_URL_UNPOOLED` | нет | прямое подключение к той же базе для миграций, если `DATABASE_URL` указывает на пулер Neon |
 | `JWT_SECRET` | да | ключ для подписи токенов, не короче 32 символов |
 | `ADMIN_EMAIL` | да | почта первого администратора |
 | `ADMIN_PASSWORD` | да | пароль первого администратора, не короче 8 символов |
@@ -143,6 +144,18 @@ go run .
 cd backend
 gofmt -w . && go vet ./... && go build .
 ```
+
+## PostgreSQL в Neon
+
+Передайте `DATABASE_URL` и `DATABASE_URL_UNPOOLED` сервису Go. Для Vercel добавьте их в переменные окружения проекта. Для локального Compose, если Neon CLI записал их в `.env.local`, загрузите оба файла из корня проекта:
+
+```bash
+docker compose --env-file .env --env-file .env.local up -d --build
+```
+
+В `.env` остаются настройки приложения из `.env.example`. Если Neon записал подключение прямо в `.env`, достаточно обычной команды `docker compose up -d --build`.
+
+После запуска проверьте `GET /api/categories?lang=ru` и вход через `/admin`.
 
 ## API
 

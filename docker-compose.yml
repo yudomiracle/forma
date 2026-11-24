@@ -25,7 +25,8 @@ services:
         condition: service_healthy
     environment:
       # внутри сети Docker база доступна по имени сервиса db и порту 5432
-      DATABASE_URL: postgres://forma:${POSTGRES_PASSWORD:-forma_dev_password}@db:5432/forma
+      DATABASE_URL: ${DATABASE_URL:-postgres://forma:${POSTGRES_PASSWORD:-forma_dev_password}@db:5432/forma}
+      DATABASE_URL_UNPOOLED: ${DATABASE_URL_UNPOOLED:-}
       JWT_SECRET: ${JWT_SECRET:?Задайте JWT_SECRET в файле .env (openssl rand -hex 32)}
       ADMIN_EMAIL: ${ADMIN_EMAIL:?Задайте ADMIN_EMAIL в файле .env}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Задайте ADMIN_PASSWORD в файле .env}

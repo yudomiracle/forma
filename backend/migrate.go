@@ -28,6 +28,19 @@ var baseline = map[string]string{
 // применять миграции одновременно.
 const migrationLockID = 727274
 
+func runStartupMigrations(ctx context.Context, db *pgxpool.Pool, directURL string) error {
+	if directURL == "" {
+		return runMigrations(ctx, db)
+	}
+	// Сессионная блокировка миграций требует прямого подключения к PostgreSQL.
+	directDB, err := connectDB(ctx, directURL)
+	if err != nil {
+		return fmt.Errorf("direct migration connection: %w", err)
+	}
+	defer directDB.Close()
+	return runMigrations(ctx, directDB)
+}
+
 // runMigrations применяет по порядку все еще не примененные файлы из migrations/.
 // Каждая миграция выполняется в транзакции: либо применилась целиком, либо никак.
 func runMigrations(ctx context.Context, db *pgxpool.Pool) error {

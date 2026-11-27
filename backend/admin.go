@@ -10,10 +10,11 @@ import (
 )
 
 type Admin struct {
-	ID           string    `json:"id"`
-	Email        string    `json:"email"`
-	PasswordHash string    `json:"-"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID                string    `json:"id"`
+	Email             string    `json:"email"`
+	PasswordHash      string    `json:"-"`
+	CreatedAt         time.Time `json:"created_at"`
+	CanManageAccounts bool      `json:"can_manage_accounts" db:"can_manage_accounts"`
 }
 
 // AdminStore работает с таблицей admin_users в PostgreSQL.
@@ -32,11 +33,16 @@ func (s *AdminStore) CanManageAccounts(ctx context.Context, id string) (bool, er
 }
 
 func (s *AdminStore) List(ctx context.Context) ([]Admin, error) {
-	rows, err := s.db.Query(ctx, `SELECT id::text, email, created_at FROM admin_users ORDER BY created_at, id`)
+	rows, err := s.db.Query(ctx, `SELECT id::text, email, created_at, can_manage_accounts FROM admin_users ORDER BY created_at, id`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByNameLax[Admin])
+}
+
+func (s *AdminStore) DeleteSecondary(ctx context.Context, id string) (bool, error) {
+	tag, err := s.db.Exec(ctx, `DELETE FROM admin_users WHERE id = $1::uuid AND NOT can_manage_accounts`, id)
+	return tag.RowsAffected() > 0, err
 }
 
 func (s *AdminStore) Create(ctx context.Context, email, passwordHash string) (Admin, error) {

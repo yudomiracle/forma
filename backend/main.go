@@ -114,6 +114,7 @@ func main() {
 	mux.HandleFunc("POST /api/admin/auth/logout", api.requireAuth(api.logout))
 	mux.HandleFunc("GET /api/admin/accounts", api.requireAuth(api.listAdminAccounts))
 	mux.HandleFunc("POST /api/admin/accounts", api.requireAuth(api.createAdminAccount))
+	mux.HandleFunc("DELETE /api/admin/accounts/{id}", api.requireAuth(api.deleteAdminAccount))
 
 	// ---- картинки ----
 	mux.HandleFunc("POST /api/admin/uploads", api.requireAuth(api.adminUpload))

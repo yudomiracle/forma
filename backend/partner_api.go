@@ -228,6 +228,9 @@ func (a *API) adminDeletePartner(w http.ResponseWriter, r *http.Request) {
 // ни партнёр, ни товар, ни аватарка админа.
 // Удаляются только файлы с именами, которые создаёт сам сервер (uuid и расширение).
 func (a *API) removeUpload(ctx context.Context, fileURL string) {
+	if a.uploadsDB != nil {
+		return // сохранённый контент лендинга тоже может ссылаться на изображение
+	}
 	name, ok := strings.CutPrefix(fileURL, "/uploads/")
 	if !ok || !uploadNameRe.MatchString(name) {
 		return

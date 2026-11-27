@@ -6,6 +6,7 @@ import AdminOrders from './pages/AdminOrders.vue'
 import AdminPartners from './pages/AdminPartners.vue'
 import AdminContent from './pages/AdminContent.vue'
 import AdminProfile from './pages/AdminProfile.vue'
+import AdminAccounts from './pages/AdminAccounts.vue'
 import { adminLogout, adminRequest, clearAdminToken } from './api'
 
 type Section =
@@ -16,8 +17,16 @@ type Section =
   | 'partners'
   | 'content'
   | 'profile'
+  | 'accounts'
 
-interface OrdersCountResponse {
+interface OverviewOrder {
+  id: string
+  number: string
+  created_at: string
+}
+
+interface OverviewOrders {
+  items: OverviewOrder[]
   new_count: number
 }
 
@@ -67,7 +76,8 @@ const menuItems: {
   { id: 'categories', label: 'Категории', icon: 'bi-tags' },
   { id: 'orders', label: 'Заявки', icon: 'bi-clipboard-check' },
   { id: 'partners', label: 'Партнёры', icon: 'bi-people' },
-  { id: 'content', label: 'Контент сайта', icon: 'bi-file-text' }
+  { id: 'content', label: 'Контент сайта', icon: 'bi-file-text' },
+  { id: 'accounts', label: 'Администраторы', icon: 'bi-person-plus' }
 ]
 
 const currentTitle = computed(() =>
@@ -76,49 +86,23 @@ const currentTitle = computed(() =>
     : menuItems.find(item => item.id === activeSection.value)?.label ?? 'Обзор'
 )
 
-const demoStats = [
-  {
-    label: 'Товаров в каталоге',
-    value: '48',
-    icon: 'bi-box-seam',
-    change: 'Демонстрация'
-  },
-  {
-    label: 'Выручка',
-    value: '4,8 млн ₸',
-    icon: 'bi-cash-stack',
-    change: 'Демонстрация'
-  },
-  {
-    label: 'Конверсия',
-    value: '8,4%',
-    icon: 'bi-graph-up-arrow',
-    change: 'Демонстрация'
-  }
-]
+const overviewOrders = ref<OverviewOrders>()
+const productCount = ref<number>()
+const categoryCount = ref<number>()
+const partnerCount = ref<number>()
+const overviewLoading = ref(false)
+const overviewError = ref(false)
+const orderDate = new Intl.DateTimeFormat('ru-KZ', { dateStyle: 'medium' })
 
-const demoActivities = [
-  'Получена новая заявка',
-  'Добавлен товар в каталог',
-  'Обновлена информация о товаре',
-  'Изменён статус заявки'
-]
-
-const chartValues = [
-  18, 23, 20, 32, 28, 43,
-  37, 51, 47, 62, 59, 72
-]
-
-const chartPoints = computed(() =>
-  chartValues.map((value, index) => {
-    const x = 30 + index * 53
-    const y = 185 - value * 2
-    return `${x},${y}`
-  }).join(' ')
-)
+const overviewStats = computed(() => [
+  { section: 'orders', label: 'Новые заявки', icon: 'bi-envelope', value: overviewOrders.value?.new_count },
+  { section: 'products', label: 'Всего товаров', icon: 'bi-box-seam', value: productCount.value },
+  { section: 'categories', label: 'Категории', icon: 'bi-tags', value: categoryCount.value },
+  { section: 'partners', label: 'Партнёры', icon: 'bi-people', value: partnerCount.value }
+] as const)
 
 onMounted(() => {
-  void refreshNewOrdersCount()
+  if (activeSection.value === 'overview') void loadOverview()
   void refreshTelegramStatus()
 })
 
@@ -134,16 +118,31 @@ async function refreshTelegramStatus() {
   }
 }
 
-async function refreshNewOrdersCount() {
-  try {
-    const response = await adminRequest<OrdersCountResponse>(
-      '/orders?page=1'
-    )
+async function loadOverview() {
+  if (overviewLoading.value) return
+  overviewLoading.value = true
+  overviewError.value = false
 
-    newOrdersCount.value = response.new_count
-  } catch (error) {
-    console.error('Не удалось загрузить счётчик заявок:', error)
-  }
+  const [orders, products, categories, partners] = await Promise.allSettled([
+    adminRequest<OverviewOrders>('/orders?page=1'),
+    adminRequest<{ total: number }>('/products?page=1'),
+    adminRequest<unknown[]>('/categories'),
+    adminRequest<unknown[]>('/partners')
+  ])
+
+  overviewOrders.value = orders.status === 'fulfilled' ? orders.value : undefined
+  if (overviewOrders.value) newOrdersCount.value = overviewOrders.value.new_count
+  productCount.value = products.status === 'fulfilled' ? products.value.total : undefined
+  categoryCount.value = categories.status === 'fulfilled' ? categories.value.length : undefined
+  partnerCount.value = partners.status === 'fulfilled' ? partners.value.length : undefined
+  overviewError.value = [orders, products, categories, partners].some(result => result.status === 'rejected')
+  overviewLoading.value = false
+}
+
+function openRecentOrder(id: string) {
+  ordersSearch.value = ''
+  linkedOrderId.value = id
+  navigate('orders')
 }
 
 function handleNewCountChange(count: number) {
@@ -167,7 +166,7 @@ function navigate(section: Section) {
   mobileMenuOpen.value = false
 
   if (section === 'overview') {
-    void refreshNewOrdersCount()
+    void loadOverview()
   }
 }
 
@@ -310,118 +309,44 @@ async function logout() {
           </button>
         </div>
 
-        <!-- Dashboard -->
         <template v-if="activeSection === 'overview'">
-          <div class="demo-notice">
-            На главной странице график, выручка, конверсия
-            и последние заявки пока демонстрационные.
-            Реальные заявки находятся в разделе «Заявки».
+          <div v-if="overviewError" class="overview-error">
+            <span role="status">Не удалось загрузить сводку целиком.</span>
+            <button class="text-button" type="button" @click="loadOverview">Повторить</button>
           </div>
 
-          <section class="stats-grid">
-            <div class="stat-card">
-              <div class="stat-top">
-                <span>Новые заявки</span>
-                <i class="bi bi-envelope"></i>
-              </div>
-
-              <div class="stat-value">
-                {{ newOrdersCount }}
-              </div>
-
-              <div class="real-data-label">
-                Данные из PostgreSQL
-              </div>
-            </div>
-
-            <div
-              v-for="stat in demoStats"
+          <section class="stats-grid" aria-label="Сводка" :aria-busy="overviewLoading">
+            <button
+              v-for="stat in overviewStats"
               :key="stat.label"
               class="stat-card"
+              type="button"
+              @click="navigate(stat.section)"
             >
-              <div class="stat-top">
+              <span class="stat-top">
                 <span>{{ stat.label }}</span>
-                <i :class="['bi', stat.icon]"></i>
-              </div>
-
-              <div class="stat-value">
-                {{ stat.value }}
-              </div>
-
-              <div class="demo-label">
-                {{ stat.change }}
-              </div>
-            </div>
+                <i :class="['bi', stat.icon]" aria-hidden="true"></i>
+              </span>
+              <span class="stat-value">{{ stat.value ?? (overviewLoading ? '…' : '—') }}</span>
+            </button>
           </section>
 
-          <section class="analytics-grid">
-            <div class="panel chart-panel">
-              <div class="panel-heading">
-                <h2>Динамика заявок</h2>
-                <span>Демо-график</span>
-              </div>
-
-              <svg
-                class="chart"
-                viewBox="0 0 650 220"
-                preserveAspectRatio="none"
-                role="img"
-                aria-label="Демонстрационная динамика заявок"
-              >
-                <line
-                  v-for="y in [45, 90, 135, 180]"
-                  :key="y"
-                  x1="25"
-                  :y1="y"
-                  x2="635"
-                  :y2="y"
-                  stroke="#eceae5"
-                  stroke-dasharray="4 5"
-                />
-
-                <polyline
-                  :points="chartPoints"
-                  fill="none"
-                  stroke="#bd603b"
-                  stroke-width="3"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-
-              <div class="chart-months">
-                <span>Янв</span>
-                <span>Мар</span>
-                <span>Май</span>
-                <span>Июл</span>
-                <span>Сен</span>
-                <span>Ноя</span>
-              </div>
-            </div>
-
-            <div class="panel activity-panel">
-              <div class="panel-heading">
-                <h2>Активность</h2>
-                <span>Демо</span>
-              </div>
-
-              <div
-                v-for="(activity, index) in demoActivities"
-                :key="index"
-                class="activity-item"
-              >
-                <div class="activity-dot"></div>
-                <span>{{ activity }}</span>
-              </div>
-            </div>
-          </section>
-
-          <section class="panel orders-panel">
+          <section class="panel" :aria-busy="overviewLoading">
             <div class="panel-heading">
-              <h2>Заявки клиентов</h2>
-              <button class="text-button" type="button" @click="navigate('orders')">Открыть заявки</button>
+              <h2>Последние заявки</h2>
+              <button class="text-button" type="button" @click="navigate('orders')">Все заявки</button>
             </div>
-            <p class="dashboard-info">Реальные обращения, контакты клиентов и история обработки доступны в разделе «Заявки».</p>
+            <ul v-if="overviewOrders?.items.length" class="recent-orders">
+              <li v-for="order in overviewOrders.items.slice(0, 5)" :key="order.id">
+                <button class="recent-order" type="button" @click="openRecentOrder(order.id)">
+                  <span>{{ order.number }}</span>
+                  <time :datetime="order.created_at">{{ orderDate.format(new Date(order.created_at)) }}</time>
+                </button>
+              </li>
+            </ul>
+            <p v-else class="dashboard-info">
+              {{ overviewLoading ? 'Загружаем заявки…' : overviewOrders ? 'Заявок пока нет.' : 'Не удалось загрузить заявки.' }}
+            </p>
           </section>
         </template>
 
@@ -441,12 +366,12 @@ async function logout() {
           @telegram-sent="refreshTelegramStatus"
         />
 
-        <!-- Партнёры: локальный модуль до появления API этапа 2 -->
         <AdminPartners
           v-else-if="activeSection === 'partners'"
         />
 
         <AdminContent v-else-if="activeSection === 'content'" @partners="navigate('partners')" />
+        <AdminAccounts v-else-if="activeSection === 'accounts'" />
         <AdminProfile v-else-if="activeSection === 'profile'" @updated="profileName = $event" @password-changed="passwordChanged" />
 
         <!-- Будущие разделы -->
@@ -831,7 +756,11 @@ button {
   font-weight: 600;
 }
 
-.demo-notice {
+.overview-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   padding: 12px 14px;
   margin-bottom: 20px;
   border-radius: 8px;
@@ -853,6 +782,12 @@ button {
   background: white;
   border: 1px solid #ebe8e2;
   border-radius: 12px;
+  color: inherit;
+  text-align: left;
+}
+
+.stat-card:hover {
+  border-color: #bd603b;
 }
 
 .stat-top {
@@ -869,22 +804,10 @@ button {
 }
 
 .stat-value {
+  display: block;
   margin-top: 23px;
   font-size: 26px;
   font-weight: 800;
-}
-
-.real-data-label, .demo-label {
-  margin-top: 9px;
-  font-size: 11px;
-}
-
-.real-data-label {
-  color: #388e5c;
-}
-
-.demo-label {
-  color: #9b8d77;
 }
 
 .panel {
@@ -893,13 +816,6 @@ button {
   background: white;
   border: 1px solid #ebe8e2;
   border-radius: 12px;
-}
-
-.analytics-grid {
-  display: grid;
-  grid-template-columns: 1.7fr 1fr;
-  gap: 20px;
-  margin-bottom: 20px;
 }
 
 .panel-heading {
@@ -915,43 +831,35 @@ button {
   font-size: 15px;
 }
 
-.panel-heading span {
-  color: #999;
-  font-size: 11px;
+.recent-orders {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.chart {
+.recent-orders li {
+  border-top: 1px solid #efede9;
+}
+
+.recent-order {
+  display: flex;
   width: 100%;
-  height: 220px;
-}
-
-.chart-months {
-  display: flex;
   justify-content: space-between;
-  margin-top: 5px;
-  color: #aaa;
-  font-size: 10px;
-}
-
-.activity-item {
-  display: flex;
-  align-items: center;
   gap: 12px;
-  padding: 16px 0;
-  border-bottom: 1px solid #f0efeb;
-  font-size: 12px;
+  padding: 12px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font-size: 13px;
 }
 
-.activity-dot {
-  width: 9px;
-  height: 9px;
-  flex-shrink: 0;
-  background: #bd603b;
-  border-radius: 50%;
+.recent-order:hover {
+  color: #bd603b;
 }
 
-.orders-panel {
-  margin-bottom: 20px;
+.recent-order time {
+  color: #6e716d;
 }
 
 .text-button {
@@ -1016,9 +924,6 @@ th {
   .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .analytics-grid {
-    grid-template-columns: 1fr;
-  }
   .dashboard {
     padding: 24px;
   }
@@ -1069,9 +974,6 @@ th {
   }
   .panel {
     padding: 16px;
-  }
-  .chart {
-    height: 180px;
   }
 }
 </style>

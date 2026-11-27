@@ -97,6 +97,15 @@ func (a *API) adminUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := id + ext
+	if a.uploadsDB != nil {
+		if err := a.storeUpload(r.Context(), name, file); err != nil {
+			log.Printf("store upload: %v", err)
+			writeError(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]string{"image_url": "/uploads/" + name})
+		return
+	}
 	path := filepath.Join(a.uploadsDir, name)
 
 	dst, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
@@ -166,6 +175,9 @@ var uploadNameRe = regexp.MustCompile(
 
 // removeImage удаляет файл картинки, если на него больше не ссылается ни один товар.
 func (a *API) removeImage(ctx context.Context, imageURL string) {
+	if a.uploadsDB != nil {
+		return // сохранённый контент лендинга тоже может ссылаться на изображение
+	}
 	name, ok := strings.CutPrefix(imageURL, "/uploads/")
 	if !ok || !uploadNameRe.MatchString(name) {
 		return

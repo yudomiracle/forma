@@ -84,13 +84,15 @@ func seedDemoData(ctx context.Context, db *pgxpool.Pool, uploadsDir string) erro
 		return nil
 	}
 
-	for _, p := range seedProducts {
-		data, err := seedFS.ReadFile("seed/" + p.Image)
-		if err != nil {
-			return fmt.Errorf("seed: read %s: %w", p.Image, err)
-		}
-		if err := os.WriteFile(filepath.Join(uploadsDir, p.Image), data, 0o644); err != nil {
-			return fmt.Errorf("seed: write %s: %w", p.Image, err)
+	if uploadsDir != "" {
+		for _, p := range seedProducts {
+			data, err := seedFS.ReadFile("seed/" + p.Image)
+			if err != nil {
+				return fmt.Errorf("seed: read %s: %w", p.Image, err)
+			}
+			if err := os.WriteFile(filepath.Join(uploadsDir, p.Image), data, 0o644); err != nil {
+				return fmt.Errorf("seed: write %s: %w", p.Image, err)
+			}
 		}
 	}
 

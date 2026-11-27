@@ -1,5 +1,7 @@
 package main
 
+import "github.com/jackc/pgx/v5/pgxpool"
+
 // API собирает все хранилища в одном месте.
 // Обработчики это методы API, поэтому у каждого есть доступ к данным.
 type API struct {
@@ -13,4 +15,5 @@ type API struct {
 	jwtSecret  []byte
 
 	uploadsDir string // папка с загруженными картинками
+	uploadsDB  *pgxpool.Pool // постоянное хранилище для облачного запуска
 }

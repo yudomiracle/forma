@@ -5,6 +5,7 @@ const content = usePageContent()
 import { useTranslate } from '../i18n/useTranslate'
 
 const { tr, language } = useTranslate()
+const adminLabel = { ru: 'Вход в админку', kk: 'Әкімші панеліне кіру', en: 'Admin sign in', zh: '管理员登录' }
 import { languagePath } from '../i18n/siteRoutes'
 </script>
 
@@ -81,6 +82,7 @@ import { languagePath } from '../i18n/siteRoutes'
         <p>
           © 2026 Forma. {{ tr('Все права защищены.') }}
         </p>
+        <a class="footer-admin" href="/admin">{{ adminLabel[language] }}</a>
       </div>
     </div>
   </footer>
@@ -190,8 +192,23 @@ import { languagePath } from '../i18n/siteRoutes'
 }
 
 .footer-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
   border-top: 1px solid #333;
   padding-top: 25px;
+}
+
+.footer-admin {
+  color: #bcbcbc;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.footer-admin:hover {
+  color: white;
 }
 
 .footer-bottom p {

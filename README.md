@@ -157,6 +157,25 @@ docker compose --env-file .env --env-file .env.local up -d --build
 
 После запуска проверьте `GET /api/categories?lang=ru` и вход через `/admin`.
 
+### Фото на Vercel
+
+Добавьте `UPLOADS_STORAGE=postgres` в окружение Production. Go будет сохранять новые загрузки в PostgreSQL и отдавать их по существующим адресам `/uploads/…`. При обычном запуске Compose файлы по-прежнему хранятся в томе `uploads`. Предел Vercel для тела запроса составляет 4,5 МБ вместе с данными формы.
+
+Для миграции старых фото выполните на Mac из корня FORMA, где расположен файл настроек Compose. Команды берут последнюю копию с рабочего стола и импортируют её в базу `forma_import` на ветке `production`:
+
+```bash
+backup_dir=$(ls -td "$HOME"/Desktop/forma-backup.* | head -n 1)
+restore_dsn=$(npx --yes neon@latest connection-string production --project-id cold-feather-47184004 --database-name forma_import)
+test -n "$restore_dsn" && test -s "$backup_dir/uploads.tar.gz" &&
+docker compose build backend &&
+DATABASE_URL="$restore_dsn" DATABASE_URL_UNPOOLED="$restore_dsn" \
+  docker compose run --rm --no-deps -T -e DATABASE_URL -e DATABASE_URL_UNPOOLED \
+  backend /app/forma import-uploads < "$backup_dir/uploads.tar.gz"
+unset restore_dsn
+```
+
+Импортер печатает число новых файлов. Повторный запуск сохраняет уже загруженные файлы и добавляет только отсутствующие. После деплоя откройте фото товара и логотип партнёра на публичном сайте.
+
 ## API
 
 Полное описание: `docs/api-contract.md`. Коротко:

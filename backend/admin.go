@@ -25,6 +25,26 @@ func NewAdminStore(db *pgxpool.Pool) *AdminStore {
 	return &AdminStore{db: db}
 }
 
+func (s *AdminStore) List(ctx context.Context) ([]Admin, error) {
+	rows, err := s.db.Query(ctx, `SELECT id::text, email, created_at FROM admin_users ORDER BY created_at, id`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByNameLax[Admin])
+}
+
+func (s *AdminStore) Create(ctx context.Context, email, passwordHash string) (Admin, error) {
+	var admin Admin
+	err := s.db.QueryRow(ctx, `INSERT INTO admin_users (email, password_hash)
+		SELECT $1::text, $2::text WHERE NOT EXISTS (SELECT 1 FROM admin_users WHERE lower(email) = $1)
+		ON CONFLICT (email) DO NOTHING
+		RETURNING id::text, email, created_at`, email, passwordHash).Scan(&admin.ID, &admin.Email, &admin.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Admin{}, errEmailTaken
+	}
+	return admin, err
+}
+
 // GetByEmail ищет админа по почте (регистр букв не важен).
 // Возвращает: админ, найден ли он, ошибка базы.
 func (s *AdminStore) GetByEmail(ctx context.Context, email string) (Admin, bool, error) {

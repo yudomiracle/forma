@@ -5,16 +5,23 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func main() {
-	secret, err := loadJWTSecret()
-	if err != nil {
-		log.Fatal(err)
+	importingUploads := len(os.Args) == 2 && os.Args[1] == "import-uploads"
+	var secret []byte
+	if !importingUploads {
+		var err error
+		secret, err = loadJWTSecret()
+		if err != nil {
+			log.Fatal(err)
+		}
 	}
-
-	dbURL := os.Getenv("DATABASE_URL")
+	dbURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
 	if dbURL == "" {
 		log.Fatal("DATABASE_URL must be set")
 	}
@@ -29,17 +36,32 @@ func main() {
 
 	// применяем новые SQL-миграции (папка migrations/)
 	mctx, mcancel := context.WithTimeout(context.Background(), time.Minute)
-	err = runStartupMigrations(mctx, pool, os.Getenv("DATABASE_URL_UNPOOLED"))
+	directDBURL := strings.TrimSpace(os.Getenv("DATABASE_URL_UNPOOLED"))
+	err = runStartupMigrations(mctx, pool, directDBURL)
 	mcancel()
 	if err != nil {
 		log.Fatalf("migrations: %v", err)
+	}
+	if importingUploads {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		count, err := importUploads(ctx, pool, os.Stdin)
+		if err != nil {
+			log.Fatalf("import uploads: %v", err)
+		}
+		log.Printf("images imported: %d", count)
+		return
 	}
 
 	uploadsDir := os.Getenv("UPLOADS_DIR")
 	if uploadsDir == "" {
 		uploadsDir = "uploads"
 	}
-	if err := os.MkdirAll(uploadsDir, 0o755); err != nil {
+	var uploadsDB *pgxpool.Pool
+	if os.Getenv("UPLOADS_STORAGE") == "postgres" {
+		uploadsDB = pool
+		uploadsDir = ""
+	} else if err := os.MkdirAll(uploadsDir, 0o755); err != nil {
 		log.Fatalf("uploads dir: %v", err)
 	}
 
@@ -55,6 +77,7 @@ func main() {
 
 	api := &API{
 		uploadsDir: uploadsDir,
+		uploadsDB:  uploadsDB,
 		products:   NewProductStore(pool),
 		categories: NewCategoryStore(pool),
 		orders:     NewOrderStore(pool),
@@ -89,10 +112,16 @@ func main() {
 	// ---- вход и выход админа ----
 	mux.HandleFunc("POST /api/admin/auth/login", loginLimiter.wrap(api.login))
 	mux.HandleFunc("POST /api/admin/auth/logout", api.requireAuth(api.logout))
+	mux.HandleFunc("GET /api/admin/accounts", api.requireAuth(api.listAdminAccounts))
+	mux.HandleFunc("POST /api/admin/accounts", api.requireAuth(api.createAdminAccount))
 
 	// ---- картинки ----
 	mux.HandleFunc("POST /api/admin/uploads", api.requireAuth(api.adminUpload))
-	mux.Handle("GET /uploads/", uploadsHandler(uploadsDir))
+	if uploadsDB != nil {
+		mux.HandleFunc("GET /uploads/{name}", api.serveStoredUpload)
+	} else {
+		mux.Handle("GET /uploads/", uploadsHandler(uploadsDir))
+	}
 
 	// ---- админские: товары ----
 	mux.HandleFunc("GET /api/admin/products", api.requireAuth(api.adminListProducts))

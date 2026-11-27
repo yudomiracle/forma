@@ -12,6 +12,9 @@ import (
 )
 
 func (a *API) listAdminAccounts(w http.ResponseWriter, r *http.Request) {
+	if !a.checkAccountManager(w, r) {
+		return
+	}
 	admins, err := a.admins.List(r.Context())
 	if err != nil {
 		log.Printf("list admin accounts: %v", err)
@@ -22,6 +25,9 @@ func (a *API) listAdminAccounts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) createAdminAccount(w http.ResponseWriter, r *http.Request) {
+	if !a.checkAccountManager(w, r) {
+		return
+	}
 	var input struct {
 		Email    string `json:"email"`
 		Password string `json:"password"`
@@ -59,4 +65,17 @@ func (a *API) createAdminAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, admin)
+}
+
+func (a *API) checkAccountManager(w http.ResponseWriter, r *http.Request) bool {
+	allowed, err := a.admins.CanManageAccounts(r.Context(), authFrom(r).AdminID)
+	if err != nil {
+		log.Printf("check account management permission: %v", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return false
+	}
+	if !allowed {
+		writeError(w, http.StatusForbidden, "only the first administrator can manage accounts")
+	}
+	return allowed
 }

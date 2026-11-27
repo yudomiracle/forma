@@ -176,6 +176,21 @@ unset restore_dsn
 
 Импортер печатает число новых файлов. Повторный запуск сохраняет уже загруженные файлы и добавляет только отсутствующие. После деплоя откройте фото товара и логотип партнёра на публичном сайте.
 
+### Личный Telegram администратора
+
+Используйте токен действующего бота `TELEGRAM_BOT_TOKEN`. Добавьте в Production имя бота `TELEGRAM_BOT_USERNAME` и секрет `TELEGRAM_WEBHOOK_SECRET` (например, из `openssl rand -hex 32`). `ADMIN_BASE_URL` задаёт адрес сайта для ссылок на заявки.
+
+После деплоя зарегистрируйте у бота webhook по адресу `https://<домен>/api/telegram/webhook` с тем же секретом. Выполняйте команду в терминале, где `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` и `ADMIN_BASE_URL` уже заданы:
+
+```bash
+curl --fail-with-body -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
+  --data-urlencode "url=${ADMIN_BASE_URL%/}/api/telegram/webhook" \
+  --data-urlencode "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
+  --data-urlencode 'allowed_updates=["message"]'
+```
+
+В профиле FORMA нажмите «Привязать Telegram», откройте бота и нажмите «Старт». Вернитесь в профиль и проверьте статус. Личные уведомления о заявках учитывают переключатель «Новые заявки» и содержат номер и ссылку на админку. Общий чат из `TELEGRAM_CHAT_ID` продолжает получать уведомления.
+
 ## API
 
 Полное описание: `docs/api-contract.md`. Коротко:

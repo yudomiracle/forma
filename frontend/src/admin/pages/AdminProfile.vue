@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfileTelegram from './ProfileTelegram.vue'
 import { computed, onMounted, ref } from 'vue'
 import { AdminApiError, adminRequest } from '../api'
 
@@ -182,6 +183,7 @@ async function revokeSessions() {
     <nav class="profile-nav" aria-label="Разделы профиля">
       <a href="#profile-details">Настройки профиля</a>
       <a href="#profile-security">Безопасность</a>
+      <a href="#profile-telegram">Telegram</a>
       <a href="#profile-notifications">Уведомления</a>
     </nav>
     <p v-if="error" role="alert" class="editor-error">{{ error }}</p>
@@ -235,6 +237,7 @@ async function revokeSessions() {
         </form>
       </div>
       <aside class="editor-side">
+        <ProfileTelegram id="profile-telegram" />
         <div id="profile-notifications" class="editor-card editor-fields">
           <h2>Предпочтения</h2>
           <label>Язык интерфейса<input value="Русский (RU)" readonly /></label>

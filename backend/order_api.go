@@ -153,8 +153,12 @@ func (a *API) createOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// уведомление уходит в фоне: сбой Telegram не должен ломать ответ посетителю
-	go a.notifyOrder(order)
+	if a.notifier.personalTelegramEnabled() {
+		// На Vercel контейнер может остановиться сразу после ответа.
+		a.notifyOrder(order, 6*time.Second)
+	} else {
+		go a.notifyOrder(order, 15*time.Second)
+	}
 
 	writeJSON(w, http.StatusCreated, map[string]int{"number": order.Number})
 }

@@ -139,6 +139,10 @@ func main() {
 
 	// ---- админские: интеграции ----
 	mux.HandleFunc("GET /api/admin/integrations/telegram/status", api.requireAuth(api.adminTelegramStatus))
+	mux.HandleFunc("POST /api/telegram/webhook", api.telegramWebhook)
+	mux.HandleFunc("GET /api/admin/profile/telegram", api.requireAuth(api.profileTelegram))
+	mux.HandleFunc("POST /api/admin/profile/telegram", api.requireAuth(api.startTelegramLink))
+	mux.HandleFunc("DELETE /api/admin/profile/telegram", api.requireAuth(api.unlinkTelegram))
 
 	// ---- админские: заявки ----
 	mux.HandleFunc("GET /api/admin/orders", api.requireAuth(api.adminListOrders))

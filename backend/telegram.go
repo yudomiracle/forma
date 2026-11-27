@@ -22,6 +22,8 @@ type Notifier struct {
 	token         string
 	chatIDs       []string
 	adminURL      string
+	botUsername   string
+	webhookSecret string
 	client        *http.Client
 	mu            sync.Mutex
 	lastSuccessAt *time.Time
@@ -31,9 +33,11 @@ type Notifier struct {
 // TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (можно несколько через запятую), ADMIN_BASE_URL.
 func NewNotifier() *Notifier {
 	n := &Notifier{
-		token:    strings.TrimSpace(os.Getenv("TELEGRAM_BOT_TOKEN")),
-		adminURL: strings.TrimRight(strings.TrimSpace(os.Getenv("ADMIN_BASE_URL")), "/"),
-		client:   &http.Client{Timeout: 8 * time.Second},
+		token:         strings.TrimSpace(os.Getenv("TELEGRAM_BOT_TOKEN")),
+		adminURL:      strings.TrimRight(strings.TrimSpace(os.Getenv("ADMIN_BASE_URL")), "/"),
+		botUsername:   strings.TrimPrefix(strings.TrimSpace(os.Getenv("TELEGRAM_BOT_USERNAME")), "@"),
+		webhookSecret: strings.TrimSpace(os.Getenv("TELEGRAM_WEBHOOK_SECRET")),
+		client:        &http.Client{Timeout: 8 * time.Second},
 	}
 	for _, id := range strings.Split(os.Getenv("TELEGRAM_CHAT_ID"), ",") {
 		if id = strings.TrimSpace(id); id != "" {
@@ -45,7 +49,7 @@ func NewNotifier() *Notifier {
 
 // Enabled: уведомления настроены (есть токен и хотя бы один чат).
 func (n *Notifier) Enabled() bool {
-	return n.token != "" && len(n.chatIDs) > 0
+	return n.token != "" && (len(n.chatIDs) > 0 || n.personalTelegramEnabled())
 }
 
 var (
@@ -180,20 +184,39 @@ func safeErr(err error) string {
 }
 
 // Send отправляет сообщение во все чаты. Успехом считается доставка хотя бы в один.
-func (n *Notifier) Send(ctx context.Context, o Order) error {
-	text := buildOrderMessage(o, n.adminURL)
-
-	sent := 0
-	var lastErr error
+func (n *Notifier) Send(ctx context.Context, o Order, personal []int64) error {
+	messages := make(map[string]string, len(n.chatIDs)+len(personal))
+	sharedText := buildOrderMessage(o, n.adminURL)
 	for _, chat := range n.chatIDs {
-		if err := n.sendMessage(ctx, chat, text); err != nil {
-			log.Printf("telegram: chat %s: %s", chat, safeErr(err))
+		messages[chat] = sharedText
+	}
+	personalText := fmt.Sprintf("Новая заявка FORMA №%d", o.Number)
+	if n.adminURL != "" {
+		personalText += "\n" + html.EscapeString(n.adminURL) + "/admin/orders/" + o.ID
+	}
+	for _, id := range personal {
+		messages[strconv.FormatInt(id, 10)] = personalText
+	}
+	if len(messages) == 0 {
+		return errTelegramNotConfigured
+	}
+	results := make(chan error, len(messages))
+	for chat, text := range messages {
+		go func() {
+			results <- n.sendMessage(ctx, chat, text)
+		}()
+	}
+	sent := false
+	var lastErr error
+	for range messages {
+		if err := <-results; err != nil {
+			log.Printf("telegram: %s", safeErr(err))
 			lastErr = err
 			continue
 		}
-		sent++
+		sent = true
 	}
-	if sent == 0 {
+	if !sent {
 		return lastErr
 	}
 	return nil
@@ -294,20 +317,35 @@ func (s *OrderStore) MarkTelegramSent(ctx context.Context, id string) error {
 
 // notifyOrder отправляет уведомление в фоне. Сбой Telegram не влияет на заявку:
 // она уже сохранена, ошибка только пишется в лог.
-func (a *API) notifyOrder(o Order) {
+func (a *API) notifyOrder(o Order, timeout time.Duration) {
 	if !a.notifier.Enabled() {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	if err := a.notifier.Send(ctx, o); err != nil {
+	if err := a.sendOrderTelegram(ctx, o); err != nil {
 		log.Printf("telegram: order #%d not sent: %s", o.Number, safeErr(err))
 		return
 	}
 	if err := a.orders.MarkTelegramSent(ctx, o.ID); err != nil {
 		log.Printf("telegram: order #%d sent, but flag not saved: %v", o.Number, err)
 	}
+}
+
+func (a *API) sendOrderTelegram(ctx context.Context, order Order) error {
+	var personal []int64
+	if a.notifier.personalTelegramEnabled() {
+		var err error
+		personal, err = a.admins.TelegramRecipients(ctx)
+		if err != nil {
+			log.Printf("load telegram recipients: %v", err)
+			if len(a.notifier.chatIDs) == 0 {
+				return err
+			}
+		}
+	}
+	return a.notifier.Send(ctx, order, personal)
 }
 
 // POST /api/admin/orders/{id}/notify
@@ -331,7 +369,7 @@ func (a *API) adminNotifyOrder(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
 
-	if err := a.notifier.Send(ctx, o); err != nil {
+	if err := a.sendOrderTelegram(ctx, o); err != nil {
 		log.Printf("telegram: order #%d not sent: %s", o.Number, safeErr(err))
 		writeError(w, http.StatusBadGateway, "telegram request failed")
 		return

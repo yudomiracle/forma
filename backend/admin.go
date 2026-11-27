@@ -25,6 +25,12 @@ func NewAdminStore(db *pgxpool.Pool) *AdminStore {
 	return &AdminStore{db: db}
 }
 
+func (s *AdminStore) CanManageAccounts(ctx context.Context, id string) (bool, error) {
+	var allowed bool
+	err := s.db.QueryRow(ctx, `SELECT can_manage_accounts FROM admin_users WHERE id = $1::uuid`, id).Scan(&allowed)
+	return allowed, err
+}
+
 func (s *AdminStore) List(ctx context.Context) ([]Admin, error) {
 	rows, err := s.db.Query(ctx, `SELECT id::text, email, created_at FROM admin_users ORDER BY created_at, id`)
 	if err != nil {
@@ -70,9 +76,10 @@ func (s *AdminStore) GetByEmail(ctx context.Context, email string) (Admin, bool,
 // ничего не делает. Возвращает true, если админ был создан.
 func (s *AdminStore) EnsureAdmin(ctx context.Context, email, passwordHash string) (bool, error) {
 	tag, err := s.db.Exec(ctx,
-		`INSERT INTO admin_users (email, password_hash)
-		 SELECT $1::text, $2::text
-		  WHERE NOT EXISTS (SELECT 1 FROM admin_users)`,
+		`INSERT INTO admin_users (email, password_hash, can_manage_accounts)
+		 SELECT $1::text, $2::text, true
+		 WHERE NOT EXISTS (SELECT 1 FROM admin_users)
+		 ON CONFLICT DO NOTHING`,
 		email, passwordHash,
 	)
 	if err != nil {

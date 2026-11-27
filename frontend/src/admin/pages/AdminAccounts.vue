@@ -12,6 +12,7 @@ const email = ref('')
 const password = ref('')
 const loading = ref(true)
 const listError = ref(false)
+const forbidden = ref(false)
 const saving = ref(false)
 const formError = ref('')
 const created = ref('')
@@ -21,8 +22,9 @@ async function loadAccounts() {
   listError.value = false
   try {
     accounts.value = await adminRequest<AdminAccount[]>('/accounts')
-  } catch {
-    listError.value = true
+  } catch (error) {
+    forbidden.value = error instanceof AdminApiError && error.status === 403
+    listError.value = !forbidden.value
   } finally {
     loading.value = false
   }
@@ -58,8 +60,11 @@ onMounted(loadAccounts)
 </script>
 
 <template>
-  <div class="accounts-layout">
-    <form class="editor-card editor-fields" @submit.prevent="createAccount">
+  <div v-if="forbidden" class="editor-page editor-card" role="status">
+    Добавлять администраторов может только первый аккаунт FORMA.
+  </div>
+  <div v-else class="editor-page accounts-layout">
+    <form v-if="!loading && !listError" class="editor-card editor-fields" @submit.prevent="createAccount">
       <h2>Добавить администратора</h2>
       <p>Новый администратор получит полный доступ к панели управления.</p>
       <label>Email<input v-model.trim="email" type="email" required maxlength="254" autocomplete="off" :disabled="saving" /></label>
@@ -83,6 +88,7 @@ onMounted(loadAccounts)
   </div>
 </template>
 
+<style src="../editor.css" scoped></style>
 <style scoped>
 .accounts-layout {
   display: grid;
@@ -99,6 +105,13 @@ onMounted(loadAccounts)
 }
 
 .account-list li + li {
-  margin-top: 12px;
+  margin-top: 8px;
+}
+
+.account-list li {
+  padding: 10px 12px;
+  border: 1px solid #e5e0d8;
+  border-radius: 8px;
+  background: #f8f6f2;
 }
 </style>

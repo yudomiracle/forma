@@ -49,6 +49,7 @@ function passwordChanged() {
 const linkedOrderId = ref(window.location.pathname.match(/^\/admin\/orders\/([a-f0-9-]+)\/?$/i)?.[1])
 const activeSection = ref<Section>(linkedOrderId.value ? 'orders' : 'overview')
 const mobileMenuOpen = ref(false)
+const logoutPending = ref(false)
 const newOrdersCount = ref(0)
 const topSearch = ref('')
 const ordersSearch = ref('')
@@ -170,17 +171,19 @@ function navigate(section: Section) {
   }
 }
 
-async function logout() {
-  if (!window.confirm('Выйти из админки FORMA?')) {
+async function logout(returnToSite = false) {
+  if (logoutPending.value || !window.confirm('Выйти из админки FORMA?')) {
     return
   }
 
+  logoutPending.value = true
   try {
     await adminLogout()
   } catch (error) {
     console.error('Ошибка выхода:', error)
   } finally {
-    emit('logout')
+    if (returnToSite) window.location.replace('/')
+    else emit('logout')
   }
 }
 </script>
@@ -246,7 +249,8 @@ async function logout() {
         <button
           type="button"
           class="logout-btn"
-          @click="logout"
+          :disabled="logoutPending"
+          @click="logout()"
         >
           <i class="bi bi-box-arrow-right"></i>
           Выйти из аккаунта
@@ -288,6 +292,11 @@ async function logout() {
           <button class="topbar-avatar" type="button" aria-label="Открыть профиль"
             :aria-current="activeSection === 'profile' ? 'page' : undefined"
             @click="navigate('profile')">{{ profileName.charAt(0).toUpperCase() }}</button>
+          <button class="topbar-exit" type="button" aria-label="Выйти из админки" title="Выйти из админки"
+            :disabled="logoutPending" @click="logout(true)">
+            <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+            <span>Выйти</span>
+          </button>
         </div>
       </header>
 
@@ -706,6 +715,31 @@ button {
   gap: 14px;
 }
 
+.topbar-exit {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 38px;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid #e9e6e0;
+  border-radius: 8px;
+  background: #fff;
+  color: #8b4329;
+  font-size: 13px;
+}
+
+.topbar-exit:hover:not(:disabled) {
+  background: #f7ede7;
+}
+
+.topbar-exit:disabled, .logout-btn:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
 .topbar-title, .admin-name {
   font-size: 13px;
   font-weight: 600;
@@ -951,6 +985,27 @@ th {
   .topbar {
     height: 65px;
     padding: 0 18px;
+    gap: 8px;
+  }
+  .topbar-left {
+    min-width: 0;
+  }
+  .topbar-right {
+    gap: 8px;
+  }
+  .topbar-breadcrumb {
+    min-width: 0;
+  }
+  .topbar-breadcrumb strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .topbar-exit {
+    padding: 0;
+  }
+  .topbar-exit span {
+    display: none;
   }
   .menu-toggle {
     display: block;
